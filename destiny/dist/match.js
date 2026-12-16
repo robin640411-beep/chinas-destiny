@@ -1,13 +1,23 @@
 'use strict';
 // 一局一份記錄。規則與 AI 共用牌局內的亂數狀態，統計不取用遊戲亂數。
 const Match=(()=>{
- const rules='128・永久佈局（政變雙向警戒）',ai='長程佈局 v2',version=1;
+ const rules='128・政變失敗對手＋1 VP',ai='長程佈局 v3',version=1;
  const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
  function begin(seed,partial=false){
   seed??=crypto.getRandomValues(new Uint32Array(1))[0];
   S.match={v:version,id:uid(),start:Date.now(),seed,rng:seed,partial,rules:S.expansion===8?rules:'120・舊存檔',ai,
    rounds:[],draws:[],plays:[],moves:[],battles:[],coups:[],alerts:[],scores:[],edits:[],special:{},low:0,high:0,actions:0};
   if(partial)S.match.low=S.match.high=S.vp
+ }
+ function resume(){
+  if(S.winner)return;
+  if(!S.match){begin(undefined,true);return}
+  const m=S.match;
+  if(m.ai!==ai||S.expansion===8&&m.rules!==rules){
+   m.rules=(S.expansion===8?rules:'120・舊存檔')+'（跨版續局）';
+   m.ai=ai+'（跨版續局）';
+   m.partial=true
+  }
  }
  function random(){
   const m=S.match;
@@ -121,7 +131,7 @@ const Match=(()=>{
   },
   coup(t,x,y,A,D){
    const m=S.match;
-   m.coups.push({i:t.i,p:t.p,x,y,A,D,before:control(t.i),t:S.turn,a:S.ar,star:star(t.i)});
+   m.coups.push({i:t.i,p:t.p,x,y,A,D,vp:A>D?0:coupFailureVP,vpTo:A>D?null:other(t.p),before:control(t.i),t:S.turn,a:S.ar,star:star(t.i)});
    m.coup=true;if(m.pending&&m.moves.at(-1)[2]!=='event')m.moves.at(-1)[4]=t.ops
   },
   fight(t,r,res,f){
@@ -157,5 +167,5 @@ const Match=(()=>{
   // 戰報只保留公開紀錄。
   return {game,log:rare?S.log.map(l=>[l.t,l.a,l.msg]):null}
  }
- return {begin,random,result,hooks,rules,ai}
+ return {begin,resume,random,result,hooks,rules,ai}
 })();

@@ -29,6 +29,7 @@ jobs:
       - name: Run Rule & AI Regression Tests
         run: |
           node qa/test.cjs
+          node qa/coup-vp-test.cjs
           node qa/fields-test.cjs
           node qa/expansion-test.cjs
           node qa/diplomat-test.cjs

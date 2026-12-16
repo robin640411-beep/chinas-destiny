@@ -30,6 +30,7 @@ for(let seed=1;seed<=total;seed++){
  assert(g.alerts.every(x=>x[0]!==x[1]&&x[1]>=1&&x[1]<=5));
  assert(g.battles.every(b=>b.loss.length===2&&b.loss.every(x=>x>=0)&&b.support.flat().every(x=>land.includes(x[0]))));
  assert(g.coups.every(c=>c.after!==undefined));
+ assert(g.coups.every(c=>c.A>c.D?c.vp===0&&c.vpTo===null:c.vp===1&&c.vpTo===other(c.p)));
  for(const m of g.moves){
   cards.add(m[0]);
   if(CARDS[m[0]].col===Y&&m[2]==='event')assert.notEqual(m[1],m[8]);
@@ -37,7 +38,7 @@ for(let seed=1;seed<=total;seed++){
  if(g.full)assert(log.length>20);else assert.equal(log,null);
  if(seed<=5){
   const repeat=simulateMatch(config,{seed,full:true});
-  for(const k of ['rounds','moves','battles','edits','alerts','winner','draws'])assert.deepEqual(g[k],repeat.game[k]);
+  for(const k of ['rounds','moves','battles','coups','edits','alerts','winner','draws'])assert.deepEqual(g[k],repeat.game[k]);
  }
  combined+=g.moves.length;battles+=g.battles.length;coups+=g.coups.length;edits+=g.edits.length;alerts+=g.alerts.length;wins[g.winner]=(wins[g.winner]||0)+1;ends[g.reason]=(ends[g.reason]||0)+1
 }

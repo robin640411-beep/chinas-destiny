@@ -192,23 +192,32 @@ function coupPairs({p,sites=land,target='RBYW',forced,safe,ignore=false}){
   return of(i,p).filter(a=>!forced||a.uid===forced).flatMap(a=>dice(i).filter(b=>b.c!==p&&match(b,target)&&!(p===B&&af('E27')&&i<20&&b.c===Y)&&!(b.c===R&&protectedRed(i))).map(b=>({i,a,b})))
  })
 }
-function coupWarning(i){
+const coupFailureVP=1;
+const violatesFront=(p,i,c)=>i<40&&af('M31')&&c===other(p)&&!S.round.m31Paid;
+function coupPreview(t,i,b){
+ const p=t.p,opponent=other(p),front=violatesFront(p,i,b.c);
+ const projected=S.vp+(front?(p===R?-1:1):0),deficit=opponent===R?projected:-projected;
+ const warning=front?'違反抗日民族統一戰線，擲骰前先扣 1 VP。':'';
+ if(deficit>=20)return warning+faction(opponent)+'將立即獲勝，不再擲骰。';
+ return warning+'失敗（含平手）'+(t.safe?'保留發動骰':'撤除發動骰')+'，'+faction(opponent)+'獲得 '+coupFailureVP+' VP'+(deficit+coupFailureVP>=20?' 並立即獲勝':'')+'。'+coupWarning(i,projected)
+}
+function coupWarning(i,projected=S.vp){
  if(!star(i))return '';
- return S.alert===2?'政變成功時警戒 2 → 1，立即和平終局（'+(S.vp?'目前國運領先的':'目前平手，持外交牌的')+faction(leader())+'獲勝）；失敗（含平手）則警戒 2 → 3。':
+ return S.alert===2?'政變成功時警戒 2 → 1，立即和平終局（'+(projected?'國運領先的':'國運平手，持外交牌的')+faction(projected>0?R:projected<0?B:S.diplomat)+'獲勝）；失敗（含平手）則警戒 2 → 3。':
   '★ 戰場政變成功時警戒 '+S.alert+' → '+(S.alert-1)+'；失敗（含平手）則'+(S.alert<5?'警戒 '+S.alert+' → '+(S.alert+1):'警戒維持 5')+'。'
 }
 function doCoup(t){
  const {p,i,ops,safe}=t,a=dieAt(i,t.a),b=dieAt(i,t.b);
  if(!a||!b)return;
- if(i<40&&af('M31')&&b.c===other(p)&&!S.round.m31Paid){S.round.m31Paid=true;vp(p,-1,'違反抗日民族統一戰線，');if(S.winner)return}
+ if(violatesFront(p,i,b.c)){S.round.m31Paid=true;vp(p,-1,'違反抗日民族統一戰線，');if(S.winner)return}
  let x=roll(),y=roll(),bonus=ops+(p===R&&b.c===Y&&af('M25')?1:0)-(i===30&&p===R&&af('L11')?2:0),def=b.c===R&&af('E18')?2:0;
  let A=x+a.n+bonus,D=y+b.n+def,ok=A>D;
  let label=name(i)+(ok?'政變成功':'政變失敗');
  let alertText=!star(i)?'':ok?' 戰場政變成功，警戒下降 1 格。':S.alert<5?' 戰場政變失敗，警戒上升 1 格。':' 戰場政變失敗，警戒維持 5。';
- let text=faction(p)+'以'+dieText(a)+' ＋ d10 擲出 '+x+' ＋ '+ops+' Ops'+(bonus!==ops?'，修正 '+signed(bonus-ops):'')+' ＝ '+A+'。目標'+dieText(b)+' ＋ d10 擲出 '+y+(def?'，修正 '+signed(def):'')+' ＝ '+D+'。'+(ok?'目標改為'+color[p]+'骰。':(A===D?'平手算失敗。':'')+(safe?'事件保護，保留發動骰。':'撤除發動骰。'))+alertText;
+ let text=faction(p)+'以'+dieText(a)+' ＋ d10 擲出 '+x+' ＋ '+ops+' Ops'+(bonus!==ops?'，修正 '+signed(bonus-ops):'')+' ＝ '+A+'。目標'+dieText(b)+' ＋ d10 擲出 '+y+(def?'，修正 '+signed(def):'')+' ＝ '+D+'。'+(ok?'目標改為'+color[p]+'骰。':(A===D?'平手算失敗。':'')+(safe?'事件保護，保留發動骰。':'撤除發動骰。')+faction(other(p))+'獲得 '+coupFailureVP+' VP。')+alertText;
  track('coup',t,x,y,A,D);
  note(where(i)+(ok?' 政變成功。':' 政變失敗。')+text,'coup',{p});
- next(ok?step('convert',p,{i,uid:b.uid,c:p}):!safe&&step('pull',p,{i,uid:a.uid}),star(i)&&alarm(ok?-1:1,1,name(i)+'戰場政變'+(ok?'成功':'失敗')),msg(p,label,text,{rolls:[[p,x],[other(p),y]]}))
+ next(ok?step('convert',p,{i,uid:b.uid,c:p}):!safe&&step('pull',p,{i,uid:a.uid}),star(i)&&alarm(ok?-1:1,1,name(i)+'戰場政變'+(ok?'成功':'失敗')),!ok&&points(other(p),coupFailureVP),msg(p,label,text,{rolls:[[p,x],[other(p),y]]}))
 }
 function targets(t,i){
  let {p}=t,blockY=p===B&&af('E27')&&i<20;
@@ -376,7 +385,7 @@ function options(t=now()){
    a.push(opt(name(i)+' · '+color[d.c]+d.n+(type==='damage'?' −1':' 轉'+color[t.to]),[job,n>1&&{...t,n:n-1}],i))
   }
  }
- if(type==='coup')a=coupPairs(t).map(({i,a,b})=>opt(name(i)+'　'+color[p]+a.n+' 對 '+color[b.c]+b.n,[T('menu',p,{label:name(i)+' · 確認政變',text:'發動骰 '+a.n+' 點，行動與修正 '+t.ops+' 點，目標 '+color[b.c]+b.n+'。'+coupWarning(i),list:[opt('擲骰判定',[step('coup',p,{...t,type:'do',i,a:a.uid,b:b.uid})]),opt('重選目標',[t])]})],i));
+ if(type==='coup')a=coupPairs(t).map(({i,a,b})=>opt(name(i)+'　'+color[p]+a.n+' 對 '+color[b.c]+b.n,[T('menu',p,{label:name(i)+' · 確認政變',text:'發動骰 '+a.n+' 點，行動與修正 '+t.ops+' 點，目標 '+color[b.c]+b.n+'。'+coupPreview(t,i,b),list:[opt('擲骰判定',[step('coup',p,{...t,type:'do',i,a:a.uid,b:b.uid})]),opt('重選目標',[t])]})],i));
  if(type==='battle')a=battleSites(t).flatMap(i=>targets(t,i).map(vs=>{
   let selected=t.allNear?baseSupport(t,i).filter(j=>near[i].includes(j)):t.origin&&t.origin!==i&&t.id!=='M37'?[t.origin]:[];
   return opt(name(i)+' · '+title[vs],[{...t,type:'support',i,vs,a:selected,original:t}],i)

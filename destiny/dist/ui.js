@@ -173,7 +173,7 @@ function panel(){
    if(S.last)h+=btn('card:'+S.last,icon('cards')+' '+cardName(S.last),'source');
    if(t.type==='place')h+=(!t.n&&!t.bonus.length?'<p>點數分配完畢，請確認增兵。</p>':'<p>剩餘 '+t.n+' Ops'+(t.bonus.length?'，另有'+t.bonus.map(k=>k===40?'蘇聯':'美國').join('、')+'外援各 1 點':'')+(t.diplomatic?'。親善且非敵控格每點 1 Ops，其餘 2 Ops。':'。敵控格每點花費 2 Ops。')+'</p>');
    if(t.type==='gain'||t.type==='damage')h+='<p>'+(t.type==='gain'?'放入'+color[t.c]+'骰'+(t.amount?'，每處 '+t.amount+' 點':''):'扣除指定骰點')+'，剩餘 '+t.n+(t.newDie?' 顆':t.amount?' 處':' 點')+'。</p>';
-   if(t.type==='coup')h+='<p>發動骰與目標骰各擲 d10。發動方加 '+t.ops+' 點，平手算失敗。</p>'+(S.alert===2&&optionList.some(o=>star(o.site))?'<div class="warning">在 ★ 戰場政變成功將立即和平終局（'+faction(leader())+'獲勝），失敗則警戒升至 3。</div>':'');
+   if(t.type==='coup')h+='<p>發動骰與目標骰各擲 d10。發動方加 '+t.ops+' 點，失敗（含平手）時，'+faction(other(t.p))+'獲得 1 VP。'+(t.safe?'事件保護發動骰，仍須給分。':'發動骰整顆移除。')+'</p>'+(S.alert===2&&optionList.some(o=>star(o.site))?'<div class="warning">在 ★ 戰場政變成功將立即和平終局，失敗則警戒升至 3。</div>':'');
    if(t.type==='battle')h+='<p>選擇目標，再調集支援。'+(t.allNear?'相鄰支援自動加入。':'基礎上限 '+t.limit+' 處。')+'</p>';
    if(t.type==='support'){
     let f=forceData(t);h+='<p>'+name(t.i)+' · 攻 '+f.A+'（修正 '+f.mod+'）／ 守 '+f.D+'<br>支援 '+t.a.length+' 處，基礎上限 '+t.limit+'。'+(f.defenders.length?'協防來自'+f.defenders.map(name).join('、')+'。':'')+'</p>';
@@ -250,7 +250,8 @@ function expansionGallery(){
 }
 function changelog(){
  const items=[
-  ['規則更新','戰場政變成敗雙向連動大局警戒','調整 ★ 戰場政變對大局警戒軌的影響：唯有「政變成功（發動方總和嚴格大於目標方）」時，大局警戒才下降 1 格；若「政變失敗（含平手）」，除移除發動骰外，大局警戒改為當場上升 1 格（上限 5，立即解除對應停火）。一般格與美蘇外交格政變仍不影響警戒。此改動杜絕低勝率自殺式政變強行逼和，大幅提升進入後期國共大決戰的對局比例。'],
+  ['規則更新','政變失敗，對手獲得 1 VP','平手算失敗。一般地點、★ 戰場、美蘇外交格與事件政變均適用，即使目標是白骰或黃骰也一樣。保護發動骰的事件不免除失分。對手因此領先 20 VP 時立即獲勝。AI 會評估失敗送分與直接落敗的風險。'],
+  ['規則更新','戰場政變成敗雙向連動大局警戒','★ 戰場政變成功，警戒立即下降 1 格。失敗（含平手）則警戒上升 1 格，最高 5。一般地點與美蘇外交格政變不影響警戒。'],
   ['對戰資訊','歷史對局與策略分析','記錄新對局的勝負、逐回合局勢、用牌、戰場變化與會戰。快速模擬可選擇保留每局戰報。舊版僅有的勝場總數仍在快速模擬頁面。'],
   ['規則更新','取消每回合戰場（★）星數增減限制','全面移除舊版「每戰區每回合戰場淨增減最多 ±1 格」條款，實體桌面無須記錄回合初星數，盤面即完整狀態。凡有己方骰的中國地點（且未受 M40 當回合鎖區或 L46 藍控護星限制），同一回合內可不限次數執行移除戰場（2 OP）、建立戰場（3 OP）或同區／跨區戰略轉移（4 OP），亦可單回合連撤至零戰場拆解對手全面控制。'],
   ['核心改版','永久戰略佈局與 1927 開局四區戰場輪選','開局保留 13 處固定戰場，先由紅 → 藍 → 紅 → 藍在四個戰區各自選 1 處一般格設為戰場（共 17 ★），選畢再由紅方配 7 點、藍方配 6 點。局中所有戰略佈局變更皆跨回合永久保留，即時連動大局警戒升降、事件目標與戰區計分；無實體戰場的戰區只計在場分並暫停華東全控直勝。'],
@@ -267,7 +268,7 @@ function rules(){
  popup('<h2>遊戲規則</h2><div class="modegrid">'+btn('expansion','新增八張事件牌','option')+btn('changelog','目前更新說明','option')+'</div><h3>永久戰場佈局</h3><p>新局有 13 個固定戰場。紅、藍、紅、藍各選一處一般格，已選戰區立即鎖定。開局選點不需己骰，不耗牌，不改變控制。四枚選完共 17 格，接著才部署兵力。</p><p>戰略佈局不限次數，各戰區的戰場星數增減亦無每回合限制，每次行動用一張牌。花 3 OP 建立戰場、2 OP 移除戰場，或 4 OP 執行戰略轉移。變更永久生效，直到再次改變。限有己方骰的中國地點，停火區也能佈局。剩餘點數放棄，強制事件照常結算。</p><p>戰略轉移把一處戰場移至一處一般格，兩地都須有己方骰，兵力不動。可以同區或跨區，移出與移入同時生效。</p><p>新狀態立即影響政變、會戰、事件及所有戰區計分，包含後期華東全控勝利。佈局本身不計分，也不解除停火。</p><p>沒有實體戰場的戰區只計在場分，暫停事件星號加分、支配、全面控制與華東直勝。重建戰場後恢復一般計分。</p><p>新局採 128 張牌，含新增八張事件牌。下方規則書、速查表採戰略佈局版，書中張數為擴充前數量。</p><p>紅先藍後。AI 對戰時，你只操作自己一方。AI 會自動處理它的行動和事件，打開視窗可暫停，手牌列可調整速度。兩個 AI 互戰時，每次切換操作者前都會等待你的確認。觀戰席可檢視公開出牌，按下加速也會保留換邊確認。同機雙人則在換手時遮牌。點選地點下令，用地圖上的眼睛切換檢視模式。地圖可拖曳、滾輪或雙指縮放，按百分比可直接選倍率。點地圖的四個計分框，可查看即時計分試算。</p><div class="modegrid">'+btn('page:1','正式規則書 · 8 頁','option')+btn('board','原始版圖','option')+'</div><p><a href="assets/aid.pdf" target="_blank">開啟完整玩家速查表 PDF</a></p>'+[
  ['部署與控制','紅方 7 點。非鐵路及南昌可集中，鐵路最多 3 處、各 1 點。藍方 6 點。華東與華中須有藍骰或與之相鄰，華北與東北最多 2 處、各 1 點，避開日控。台灣和外交格不開放部署。每格最多 3 骰，顆數嚴格領先即控制。白骰不控制。己方骰全滿 6 才可增加新骰。'],
  ['七回合與出牌','前、中、後期依序補到 8、9、10 張。每回合先暗選頭條，按印製點數由高至低結算事件，平手紅先。再輪流各出 6、7、8 張。計分牌留到回合末會直接落敗。對手牌使用點數時也會發動對方事件。黃牌選擇由未出牌者決定。卡面優先於通則。'],
- ['五種點數行動','除上述戰略佈局外，還有增兵、政變、會戰與動員。一張牌只做一種行動。增兵限已有己骰或相鄰地點，敵控每點 2 Ops，解除控制後恢復 1 Ops。政變指定同格兩骰，各擲 d10 加骰點，發動方再加 Ops，嚴格勝出收編，平手或敗則失去發動骰。★ 戰場政變成功使警戒 −1，失敗（含平手）使警戒 ＋1。動員依格數檢定，可壓制對方事件，黃牌除外。'],
+ ['五種點數行動','除上述戰略佈局外，還有增兵、政變、會戰與動員。一張牌只做一種行動。增兵限已有己骰或相鄰地點，敵控每點 2 Ops，解除控制後恢復 1 Ops。政變指定同格兩骰，各擲 d10 加骰點，發動方再加 Ops，嚴格勝出才收編。失敗（含平手）撤除發動骰，對手獲得 1 VP。外交及事件政變也適用，保護發動骰仍須給分。★ 戰場政變成功使警戒 −1，失敗（含平手）使警戒 ＋1。動員依格數檢定，可壓制對方事件，黃牌除外。'],
  ['會戰與支援','前期禁打黃骰，中期只能打黃骰。戰場同格自動參戰，每點 Ops 最多增加一處相鄰或鐵路遠援。敵控鎖死支援並切斷鐵路。守方僅有相鄰協防，白骰只協助同格藍方。0 Ops 可同格單挑。雙方各擲 d10（0 就是零）加戰力。三倍收編，兩倍擊潰，未達兩倍各受 1 點傷，雙方皆達 10 則各受 2 點傷。'],
  ['大局警戒與停火',alertRule+'警戒 4、3、2 依序追加華東、華北、東北停火。停火區禁止主動會戰與政變，仍可增兵或執行事件。'],
  ['外交與勝利','外交牌由紅方開局另持，轉交後也不占手牌。可用 4 點經營外交格，或以 4 至 6 點行動。額外增兵點限投射地點。打出後交給對手，下回合翻正。任何時期警戒降至 1 都立即和平終局，國運領先者勝，平手看外交牌。國運達 20 或後期華東計分牌全控立即勝。第七回合末若尚未分出勝負，四區依序計分，外交牌加 1，平手紅勝。'],
@@ -380,7 +381,7 @@ document.addEventListener('change',async e=>{
   if(!validAI(obj.ai)||obj.version!==1||!Array.isArray(obj.board)||!Array.isArray(obj.q)||!Array.isArray(obj.log)||!range(1,7).includes(obj.turn)||!obj.hand||(!obj.winner&&!obj.q.length))throw Error();
   for(let a of [obj.hand.R,obj.hand.B,obj.deck,obj.active,obj.discard,obj.out])if(!Array.isArray(a)||!a.every(id=>Object.hasOwn(CARDS,id)))throw Error();
   S=obj;for(const i of all)if(!Array.isArray(dice(i))||dice(i).length>3||dice(i).some(d=>!Object.hasOwn(maxDice,d.c)||!range(1,6).includes(d.n)))throw Error();
-  if(!validFields(S)||!validDiplomat(S))throw Error();validateStateStrings(S);if(!S.winner){if(!S.match)Match.begin(undefined,true);else if(!Insights.valid(S.match))throw Error()}else delete S.match;viewer=viewSide();pausedAI=false;aiFocus=0;back=[];inspect=false;resetView(true);
+  if(!validFields(S)||!validDiplomat(S))throw Error();validateStateStrings(S);if(!S.winner){if(S.match&&!Insights.valid(S.match))throw Error();Match.resume()}else delete S.match;viewer=viewSide();pausedAI=false;aiFocus=0;back=[];inspect=false;resetView(true);
   render();leaveLobby();storeGame();if(!S.ai&&!quick&&!S.winner)hideFor(viewer)
  }catch{S=old;viewer=viewSide();if(live)render();popup('<h2>無法讀取這份存檔</h2><p>請選擇遊戲匯出的 JSON 檔。</p>'+btn('import','重新選擇','primary wide'))}
 });
@@ -400,4 +401,4 @@ atlas.addEventListener('pointerover',e=>{
 atlas.addEventListener('pointerout',e=>{over=-1;$('#tip').style.display='none'});
 new ResizeObserver(resize).observe(atlas);
 D.addEventListener('close',scheduleAI);
-if(restored){if(!S.match&&!S.winner)Match.begin(undefined,true);Archive.save();live=true;render();if(!S.ai&&!quick&&!S.winner)hideFor(viewer)}else openLobby();
+if(restored){Match.resume();Archive.save();live=true;render();if(!S.ai&&!quick&&!S.winner)hideFor(viewer)}else openLobby();

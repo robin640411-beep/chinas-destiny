@@ -224,12 +224,18 @@ function decide(t=now(),level=S.ai?.level??1){
   const {i,ops,safe}=u,a=dieAt(i,u.a),b=dieAt(i,u.b);
   let margin=a.n+ops-b.n+(p===R&&b.c===Y&&af('M25')?1:0)-(i===30&&p===R&&af('L11')?2:0)-(b.c===R&&af('E18')?2:0);
   let chance=0;
-  for(let x=0;x<10;x++)chance+=Math.max(0,Math.min(10,x+margin))/100;
+  for(let x=0;x<10;x++)chance+=Math.max(0,Math.min(10,x+margin));
+  chance/=100;
+  // 先扣統一戰線的代價，再分別評估成功時的和平終局與失敗時的失分。
+  const front=Number(violatesFront(p,i,b.c)),before=lead-front;
+  if(before<=-20)return -2300;
+  const ahead=before>0||before===0&&S.diplomat===p;
+  const loss=before-coupFailureVP<=-20?2300:2.45*coupFailureVP;
   const gain=swing(i,changed(i,p,b.c))+surrenderDelta(i,p,b.c)+anchorLockBonus(i,b.c,true)+
-   b.n*(b.c===q?1.47:.88)+.55-(i<40&&af('M31')&&b.c===q?1.75:0);
-  const winAlert=!star(i)?0:S.alert===2?(safeLead?(chance>=.45?920:20):-1000):(safeLead?.65:-1.65)*(S.alert===3?2.2:1)*importance;
-  const failAlert=!star(i)||S.alert>=5?0:(safeLead?-1.1:1.45)*(S.alert===2?2.4:1)*importance;
-  return chance*(gain+winAlert)+(1-chance)*((safe?0:harm(i,a,6))+failAlert)+.25
+   b.n*(b.c===q?1.47:.88)+.55;
+  const winAlert=!star(i)?0:S.alert===2?(ahead?(chance>=.45?920:20):-1000):(ahead?.65:-1.65)*(S.alert===3?2.2:1)*importance;
+  const failAlert=!star(i)||S.alert>=5?0:(ahead?-1.1:1.45)*(S.alert===2?2.4:1)*importance;
+  return chance*(gain+winAlert)+(1-chance)*((safe?0:harm(i,a,6))+failAlert-loss)+.25-2.45*front
  }
  // 支援只新增不撤回。每一步以同一組合法性檢查和戰力修正比較。
  function reinforce(u){
@@ -520,7 +526,7 @@ function decide(t=now(),level=S.ai?.level??1){
      if(!horizon)return .7*budget+Math.min(4,scored[0].v)*.56+(S.turn===7?.46:0);
      // 避免同一戰區多個候選格重複計算同一次「未在場→在場／支配」門檻跳躍。
      const urgentPlace=held.some(k=>region(k)===scored[0].z)||seenScore(scored[0].z)||S.turn>=6||scored[0].z===2&&S.turn>=5;
-     const peak=Math.min(4.2,scored[0].v)+(urgentPlace?Math.min(4.5,Math.max(0,scored[0].v-4.2)*.38*horizon):0);
+     const peak=Math.min(4,scored[0].v)+(urgentPlace?Math.min(4.5,Math.max(0,scored[0].v-4)*.38*horizon):0);
      return .68*budget+peak*.56+(S.turn===7?.46:0)
     }
     default:return -2
@@ -671,7 +677,8 @@ function decide(t=now(),level=S.ai?.level??1){
    const before=boardStats(z),end=stats(z,{owner,physical});
    const delta=end[a].pts-end[b].pts-before[a].pts+before[b].pts;
    const soon=S.turn===7||held.some(k=>region(k)===z)||seenScore(z);
-   const scale=soon?1.9:Math.max(.76+.24*importance,horizon?(.58+.56*priority(z))*importance:0);
+   const perm=(add||drop||second)&&!soon?Math.min(2,7-S.turn)*.2*importance:0;
+   const scale=(soon?1.9:Math.max(.76+.24*importance,horizon?(.58+.56*priority(z))*importance:0))+perm;
    v+=delta*scale;
    if(z===2&&S.turn>=5){
     const controlGain=c=>Number(end[c].rank===3)-Number(before[c].rank===3);
