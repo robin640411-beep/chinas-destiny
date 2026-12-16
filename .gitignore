@@ -1,0 +1,6 @@
+.DS_Store
+node_modules/
+output/
+qa/*.png
+qa/*-results.json
+qa/runs.json

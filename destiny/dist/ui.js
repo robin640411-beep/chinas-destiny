@@ -1,0 +1,308 @@
+'use strict';
+const $=s=>document.querySelector(s), D=$('#dialog');
+const symbols={
+ speed:'M3 5l8 7-8 7ZM13 5l8 7-8 7Z',
+ book:'M3 4q5-2 9 1 4-3 9-1v16q-5-2-9 1-4-3-9-1ZM12 5v16',
+ log:'M3 5v5h5M3.5 10A9 9 0 1 1 4 16M12 7v6l4 2',
+ menu:'M4 6h16M4 12h16M4 18h16',
+ settings:'M5 3v18M12 3v18M19 3v18M2 8h6M9 16h6M16 7h6',
+ undo:'M10 4 3 10l7 6M3 10h10q8 0 8 9',
+ plus:'M4 12h16M12 4v16',minus:'M4 12h16',close:'M5 5l14 14M5 19 19 5',
+ fit:'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6M9 12h6M12 9v6',
+ flag:'M5 22V4q3-3 8-1t8 0v11q-4 2-8 0t-8 0',
+ check:'M3 13l6 6L21 5',cards:'M7 3h13v16H7zM4 6H2v16h13',
+ layer:'M2 8 12 3l10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+ shield:'M12 2 3 6v6q0 6 9 10 9-4 9-10V6zM12 7v6M12 16v.2',
+ eye:'M1 12Q12 -4 23 12 12 28 1 12ZM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+ sort:'M3 6h18M3 12h12M3 18h6',
+ info:'M12 7v.1M12 11v6M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0',
+ chart:'M3 20h18M6 16V9m6 7V3m6 13v-5',
+ save:'M4 3h13l4 4v14H3V3ZM7 3v7h10V3M7 21v-7h10v7',
+ sound:'M3 9v6h4l5 4V5L7 9zM16 8q4 4 0 8M19 5q7 7 0 14',
+ mute:'M3 9v6h4l5 4V5L7 9zM16 9l6 6M16 15l6-6',
+ expand:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+ target:'M2 12h6m8 0h6M12 2v6m0 8v6M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0',
+ auto:'M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z'
+};
+const icon=k=>'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+symbols[k]+'"/></svg>';
+const btn=(action,html,cls='',label='')=>'<button class="'+cls+'" data-act="'+action+'" '+(label?' title="'+label+'" aria-label="'+label+'"':'')+'>'+html+'</button>';
+const ib=(a,k,l)=>btn(a,icon(k),'iconbtn',l);
+const badge=p=>'<i class="coin '+p+'"></i>';
+const die=(c,n)=>'<i class="die '+c+' n'+n+'" aria-label="'+color[c]+n+'">'+[[0],[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]][n].map(k=>'<b style="grid-area:'+(1+Math.floor(k/3))+'/'+(k%3+1)+'"></b>').join('')+'</i>';
+const showDice=i=>dice(i).map(d=>die(d.c,d.n)).join('');
+const printed=(id,cls='')=>'<img class="printed '+cls+'" src="assets/cards/'+id+'.webp" alt="'+(id==='00'?'牌背':cardName(id))+'">';
+const key='destiny.opponent.v1',phases=['內戰前期','全面抗戰','國共決戰'],years=['1927 – 1936','1937 – 1945','1945 – 1949'];
+let viewer=R,back=[],muted=false,quick=false,sorted=false,inspect=false,allowClick=true,optionList=[],snd,flashTimer,over=-1;
+const memory=k=>{try{return localStorage.getItem(k)}catch{return null}};
+let restored=false;
+try{let save=JSON.parse(memory(key));if(save?.version===1&&validAI(save.ai)){S=save;restored=true}else fresh()}catch{fresh()}
+viewer=viewSide();muted=memory('destiny.mute')==='yes';quick=memory('destiny.open')==='yes';
+function storeGame(){try{localStorage.setItem(key,JSON.stringify(S));return true}catch{flash('無法自動儲存，請使用選單匯出存檔');return false}}
+function flash(s){$('#toast').textContent=s;$('#toast').classList.add('shown');clearTimeout(flashTimer);flashTimer=setTimeout(()=>$('#toast').classList.remove('shown'),2300)}
+function ping(f=480){
+ if(muted)return;try{snd??=new AudioContext();let o=snd.createOscillator(),g=snd.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.038,snd.currentTime);g.gain.exponentialRampToValueAtTime(.0001,snd.currentTime+.16);o.connect(g);g.connect(snd.destination);o.start();o.stop(snd.currentTime+.17)}catch{}
+}
+function popup(html,cls=''){
+ D.className=cls;D.innerHTML=ib('close','close','關閉')+html;if(!D.open)D.showModal();D.scrollTop=0
+}
+function close(){D.close();D.innerHTML=''}
+function change(fn,undo=false){
+ document.body.classList.remove('bigMap');
+ let old=JSON.stringify(S),p=current();
+ close();try{fn()}catch(e){S=JSON.parse(old);console.error(e);flash('操作未完成，已復原。');return}
+ if(undo&&current()===p&&['setup','place'].includes(now()?.type))back.push(old);else back=[];
+ if(!S.ai&&current()!==viewer&&!S.winner&&!quick)hideFor(current());
+ aiFocus=0;viewer=viewSide();storeGame();render();ping(S.winner?800:undo?320:515)
+}
+function hideFor(p){
+ if(S.ai)return;
+ let el=$('#curtain');el.hidden=false;
+ el.innerHTML='<div class="pass">'+printed('00','backCard')+badge(p)+'<div class="kicker">第 '+S.turn+' 回合　 · 　'+phaseName()+'</div><h1>請交給'+faction(p)+'玩家</h1><p>確認對方已移開視線，再查看手牌。</p>'+btn('ready','我是'+faction(p)+'，繼續遊戲','primary')+'</div>'
+}
+function phaseName(){return S.winner?'終局':S.ar<0?'開局部署':S.ar===0?'頭條新聞':'行動輪 '+S.ar+' ／ '+Math.max(maxAR(),S.ar)}
+function header(){
+ const side=p=>btn('status',badge(p)+'<span><strong>'+title[p]+(watching()||S.ai?.side===p?'<em class="cpuMark">AI</em>':'')+'</strong><small>戰功 '+S.merit[p]+'　動員 '+S.mob[p]+'</small></span>','country '+p);
+ $('#header').innerHTML='<div class="logo"><strong>中國之命運</strong><span>1927 <em></em> 1949</span></div><div class="score">'+side(B)+btn('status','<div>天命國運 <b>'+(S.vp?color[leader()]+' +'+Math.abs(S.vp):'0')+'</b></div><div class="bar"><i style="left:'+Math.max(0,Math.min(100,50+2.5*S.vp))+'%"></i></div>','scale')+side(R)+'</div><nav>'+btn('rules',icon('book')+'<span>規則</span>','navitem','遊戲規則')+btn('log',icon('log')+'<span>紀錄</span>','navitem','對局紀錄')+ib('settings','menu','遊戲選單')+'</nav>'
+}
+function compass(){
+ return '<svg class="compass" viewBox="-50 -56 100 108" fill="none" stroke="currentColor"><circle r="33"/><circle r="29"/><circle r="25" stroke-dasharray="1 3"/>'+range(0,7).map(i=>'<g transform="rotate('+i*45+') scale('+(i%2?.58:1)+')"><path d="M0 -42L-7 0H7Z" fill="#f5e7c5"/><path d="M0 -42V0H7Z" fill="currentColor"/></g>').join('')+'<circle r="5" fill="#eddaaa"/><text y="-46" text-anchor="middle" fill="currentColor" font-size="11">N</text></svg>'
+}
+const actInfo={gain:'分配增援',place:'放點增兵',damage:'分配損失',battle:'指定會戰目標',support:'調集支援',coup:'指定政變骰',convertPick:'選擇收編骰',split:'拆分骰子',merge:'合併骰子',headline:'暗選頭條',turn:'選擇行動牌',extra:'第九行動輪'};
+function timeline(){
+ return '<div class="era '+viewer+' epoch'+era()+'"><div class="eraTitle"><strong>'+phases[era()]+'</strong><span>'+years[era()]+'</span></div><div class="round"><span>回合</span>'+range(1,7).map(i=>'<b class="'+(i===S.turn?'here':i<S.turn?'past':'')+'">'+i+'</b>').join('')+'</div></div>'
+}
+const alertRule='★ 戰場格分出至少 2:1 的勝負，或任一地點雙方最終戰力皆達 10，警戒當場 ＋1。單場最多升 1 格，上限 5，立即解除對應停火。★ 戰場政變無論成敗，警戒當場 −1。回合末先結算戰功差額，再看雙方戰功是否皆為 0，皆為 0 才降 1 格。';
+const alertLabel=()=>['','全面和平','僅華中可戰','華東、華北停火','華東停火','全面烽火'][S.alert];
+function statusFoot(){
+ return '<footer>'+btn('status',icon('shield')+'<span>大局警戒</span><strong>'+S.alert+'</strong><small>'+alertLabel()+'</small>','alert')+'<div class="levels">'+range(1,5).map(n=>'<i class="'+(S.alert>=n?'lit':'')+'"></i>').join('')+'</div>'+btn('status',icon('chart')+'戰區計分與動員軌','trackbtn')+'</footer>'
+}
+function setupPanel(t){
+ const red=viewer===R,n=red?7:6;
+ const used=t.used.filter(i=>red?rail(i)&&i!==38:i<20).length;
+ return '<div class="eyebrow">'+badge(viewer)+faction(viewer)+'行動</div><h2>開局部署</h2><p>點選地圖上的地點，每次放入 1 點'+color[viewer]+'骰。'+(red?'非鐵路地點與南昌可集中配置。':'華東、華中限已有藍骰或其相鄰地點。')+'</p><div class="quota"><span>剩餘配點</span><strong>'+t.n+' <small>/ '+n+'</small></strong></div><div class="diamonds">'+range(1,n).map(i=>'<i class="'+(i<=t.n?'filled':'')+'"></i>').join('')+'</div><div class="limit">'+icon('info')+(red?'鐵路潛伏':'華北、東北')+'　'+used+' / '+(red?3:2)+' 處，每處限 1 點</div><div class="actions">'+btn('undo',icon('undo')+'撤回','sub '+(!back.length?'off':''))+(t.n?btn('auto',icon('auto')+'建議配點','primary'):btn('accept',icon('check')+'確認部署','primary'))+'</div>'
+}
+function finalTable(){
+ if(!S.finalLedger)return '';
+ const {start,lines}=S.finalLedger;
+ return '<div class="ledger">戰功結算後　'+(start?color[start>0?R:B]+' ＋'+Math.abs(start):'平手')+'<table><tr><th>戰區</th><th>藍方</th><th>紅方</th></tr>'+lines.map((z,i)=>'<tr><td>'+zones[i]+'</td><td>'+z.B.pts+'</td><td>'+z.R.pts+'</td></tr>').join('')+'</table>'+(S.reason==='1949 年終局計分'?'外交牌　'+faction(S.diplomat)+' ＋1 VP':'')+'</div>'
+}
+function panel(){
+ let t=now(),p=viewer,h='';
+ if(S.winner){h='<div class="victory">'+badge(S.winner)+'<h2>'+(watching()?faction(S.winner)+' AI 獲勝':S.ai?(S.winner===viewer?'你贏了':'AI 獲勝'):title[S.winner]+'獲勝')+'</h2><p>'+(S.ai?title[S.winner]+'　·　':'')+S.reason+'</p>'+(S.reason==='全面和平停戰'?'<p>警戒降至 1。'+(S.vp?'國運領先 '+Math.abs(S.vp)+' VP。':'國運平手，持有外交牌者獲勝。')+'</p>':'')+finalTable()+btn('log','對局紀錄','sub')+btn('restart','再開一局','primary')+'</div>'}
+ else if(cpuTurn())h=aiPanel(t);
+ else if(t.type==='setup')h=setupPanel(t);
+ else {
+  const label=t.label||actInfo[t.type]||'行動選擇';
+  h='<div class="eyebrow">'+badge(p)+faction(p)+' · '+phaseName()+'</div><h2>'+label+'</h2>';
+  if(t.text)h+='<p>'+t.text+'</p>';
+  if(t.rolls)h+='<div class="rolls">'+t.rolls.map(([k,x])=>'<i class="ten '+k+'">'+x+'</i>').join('')+'</div>';
+  if(t.cards?.length)h+='<div class="reveal">'+t.cards.map(id=>btn('card:'+id,printed(id))).join('')+'</div>';
+  if(t.type==='message')h+=(t.battleLog!=null?btn('battleLog:'+t.battleLog,icon('log')+' 查看會戰詳情','sub wide'):'')+btn('accept','繼續','primary wide');
+  else if(t.type==='extra')h+=btn('extra','使用額外行動輪','primary wide')+btn('accept','保留手牌','sub wide');
+  else if(t.type==='headline'){
+   h+='<p>從手牌暗選一張。雙方亮牌後只結算事件，印製點數高者先行，同點紅方優先。</p>';
+   if(privilege(p,4)&&S.heads[other(p)])h+=btn('card:'+S.heads[other(p)],'破譯頭條 · '+cardName(S.heads[other(p)]),'sub wide')
+  }else if(t.type==='turn'){
+   h+='<p>'+(S.round.stuck[p]?'封鎖中，僅可打出計分牌（回合末自動解除）。':S.hand[p].includes(S.force[p])?'本輪須使用指定牌的行動點數。':'點選手牌查看事件與可用行動。'+['前期會戰不能攻打黃骰。','抗戰期間，常規會戰只能攻打黃骰。','日本已投降，黃星事件失效。'][era()])+'</p>';
+   if(S.hand[p].some(scoring))h+='<div class="warning">回合結束前須打出所有計分牌。</div>';
+   if(S.last)h+=btn('card:'+S.last,'最近出牌　'+cardName(S.last),'sub wide');
+   if(!S.ai&&S.round.recent!=null)h+=btn('log',shortReport(S.log.slice(S.round.recent)).join('<br>'),'recap')
+  }else{
+   if(S.last)h+=btn('card:'+S.last,icon('cards')+' '+cardName(S.last),'source');
+   if(t.type==='place')h+=(!t.n&&!t.bonus.length?'<p>點數分配完畢，請確認增兵。</p>':'<p>剩餘 '+t.n+' Ops'+(t.bonus.length?'，另有'+t.bonus.map(k=>k===40?'蘇聯':'美國').join('、')+'外援各 1 點':'')+(t.diplomatic?'。親善且非敵控格每點 1 Ops，其餘 2 Ops。':'。敵控格每點花費 2 Ops。')+'</p>');
+   if(t.type==='gain'||t.type==='damage')h+='<p>'+(t.type==='gain'?'放入'+color[t.c]+'骰'+(t.amount?'，每處 '+t.amount+' 點':''):'扣除指定骰點')+'，剩餘 '+t.n+(t.newDie?' 顆':t.amount?' 處':' 點')+'。</p>';
+   if(t.type==='coup')h+='<p>發動骰與目標骰各擲 d10。發動方加 '+t.ops+' 點，平手算失敗。</p>'+(S.alert===2&&optionList.some(o=>star(o.site))?'<div class="warning">在 ★ 戰場政變將立即和平終局，'+faction(leader())+'獲勝。</div>':'');
+   if(t.type==='battle')h+='<p>選擇目標，再調集支援。'+(t.allNear?'相鄰支援自動加入。':'基礎上限 '+t.limit+' 處。')+'</p>';
+   if(t.type==='support'){
+    let f=forceData(t);h+='<p>'+name(t.i)+' · 攻 '+f.A+'（修正 '+f.mod+'）／ 守 '+f.D+'<br>支援 '+t.a.length+' 處，基礎上限 '+t.limit+'。'+(f.defenders.length?'協防來自'+f.defenders.map(name).join('、')+'。':'')+'</p>';
+    if(S.alert<5)h+='<div class="warning">'+(star(t.i)?'★ 戰場分出至少 2:1 勝負，或':'')+'雙方最終戰力皆達 10，警戒 '+S.alert+' → '+(S.alert+1)+'。</div>'
+   }
+   let a=optionList.map((o,i)=>btn('pick:'+i,o.label,'option'+(o.label.startsWith('擲骰')||o.label.startsWith('完成')?' primary':'')));
+   let common=optionList.map((o,i)=>o.site?null:a[i]).filter(Boolean);
+   if(back.length)h+=btn('undo',icon('undo')+'撤回','sub');
+   if(a.length>6&&optionList.some(o=>o.site)){h+='<p>點選地圖或從清單選擇地點。</p>'+common.join('')+'<details><summary>可選地點（'+(a.length-common.length)+'）</summary>'+a.filter((v,i)=>optionList[i].site).join('')+'</details>'}
+   else h+=a.join('')
+  }
+ }
+ if(S.ai&&!cpuTurn()&&!S.winner&&t.type!=='setup')h+=reportButton();
+ $('#panel').classList.toggle('awaiting',needsHandoff());
+ $('#panel').innerHTML=timeline()+'<div class="orders">'+h+'</div>'+handoffControl()+statusFoot()
+}
+function hand(){
+ if(watching())return watchDesk();
+ const previous=S.ai?$('.rack')?.scrollLeft||0:0;
+ let t=now(),a=S.hand[viewer].slice(),hasDip=S.diplomat===viewer;
+ if(sorted)a.sort((a,b)=>CARDS[b].ops-CARDS[a].ops);
+ const playable=t&&!cpuTurn()?legalHand(t):[];
+ let row=a.concat(hasDip?['C00']:[]).map(id=>{
+  let c=CARDS[id],locked=!cpuTurn()&&['turn','headline'].includes(t?.type)&&!playable.includes(id);
+  return btn('card:'+id,'<span class="picture" style="background-image:url(assets/'+(scoring(id)?'map.jpg);background-position:'+['89% 1%','44% 34%','62% 65%','42% 78%'][Number(id.slice(1))-1]:'art/'+id+'.webp)')+'"></span><span class="ribbon">'+(scoring(id)?'◆':id==='C00'?'4⁺':c.ops)+'</span><b>'+cardName(id).replace(/（.*）/,'')+'</b>','tile '+c.col+(locked?' locked':'')+(id==='C00'?' dip':''),cardName(id))
+ }).join('');
+ $('#hand').innerHTML='<div class="handbar"><h3>'+icon('cards')+faction(viewer)+'手牌 <b>'+a.length+'</b></h3>'+btn('sort',icon('sort')+(sorted?'原排序':'按點數'),'chip')+(S.ai?speedButton():btn('hide',icon('eye')+'遮牌','chip'))+(S.round.open&&viewer===R?btn('exposed','藍方明牌','chip'):'')+'<span class="spacer"></span>'+btn('deck','牌庫 '+S.deck.length+'　棄牌 '+S.discard.length+'　駐場 '+S.active.length,'chip')+'</div><div class="rack" style="--count:'+Math.max(8,a.length+Number(hasDip))+'">'+(row||'<span>沒有手牌</span>')+'</div>'
+ if(previous) $('.rack').scrollLeft=previous;
+}
+function render(){
+ over=-1;$('#tip').style.display='none';
+ optionList=!cpuTurn()&&!S.winner&&(interactive.includes(now().type)||now().type==='setup')?options():[];
+ header();mapView();panel();hand();scheduleAI()
+}
+function card(id,canUse=true){
+ let c=CARDS[id],t=now(),p=viewer,n=effective(p,id),h='',playable=!cpuTurn()&&canUse&&t&&legalHand(t).includes(id);
+ if(playable&&t.type==='headline')h=btn('play:'+id+':event','確定暗選頭條','primary wide');
+ else if(playable){
+  const opp=mustEvent(p,id)&&S.force[p]!==id&&!S.round.stuck[p];
+  const labels={event:scoring(id)?'立即計分':'發動事件',dplace:'外交放點 · 4',dcoup:'外交政變 · 4',mobil:'政經動員 · ≥ '+(mobil[S.mob[p]+1]?.[1]??'')};
+  if(opp)h+='<p>'+(c.col===Y?'日軍事件由對手決策，動員也會觸發。':'強制觸發對手事件，投入動員可免除。')+'</p>';
+  if(opp)h+=btn('play:'+id+':choose','先結算事件，再選行動','primary wide');
+  h+='<div class="modegrid">'+legalModes(p,id).map(m=>btn('play:'+id+':'+m,(opp&&m!=='mobil'?'先':'')+(labels[m]||modeNames[m]),'option '+(m==='event'?'primary':''))).join('')+'</div>'
+ }else if(watching())h='<p>'+(needsHandoff()?'關閉後仍會等待你確認換邊。':S.winner?'對局已結束。':'檢視期間 AI 會暫停，關閉後繼續。')+'</p>';
+ else if(cpuTurn())h='<p>檢視期間 AI 會暫停，關閉後繼續。</p>';
+ else if(id==='C00'&&!S.ready)h='<p>外交牌下回合才可使用。</p>';
+ else if(t?.type==='setup')h='<p>部署時可以先檢視手牌，完成後再選頭條。</p>';
+ else if(t?.type==='headline'&&['C00','E34'].includes(id))h='<p>此牌不可作為頭條。</p>';
+ else if(t?.type==='turn'&&!canUse)h='';
+ else if(t?.type==='turn'&&!playable)h='<p>此牌目前無法打出。</p>';
+ let a=c.col;
+ popup('<div class="inspectCard">'+printed(id)+'<div><div class="kicker">'+id+'　'+(a==='S'?'戰區計分':a==='D'?'常駐外交':a===W?'中立':title[a])+'</div><h2>'+cardName(id)+'</h2><div class="tags">'+(scoring(id)?'不可留手':id==='C00'?'外交 4 Ops ／ 外援 '+n+' Ops':'行動值 '+n+' Ops')+(c.stay?'　持續駐場':c.once?'　事件後移出':'')+'</div>'+h+'</div></div>','cardModal')
+}
+function locationInfo(i){
+ let a=optionList.map((o,k)=>o.site===i?btn('pick:'+k,o.label,'option'):null).filter(Boolean);
+ let neighbors=i<40?near[i]:projection[i];
+ popup('<div class="kicker">'+(i<40?zones[zone(i)]+'戰區　'+code(i):'大國外交')+'</div><h2>'+names[i-1]+(star(i)?' ★':scoreStar(i)?' · 計分時為 ★':'')+'</h2><div class="bigDice">'+showDice(i)+'</div><p>'+(control(i)?title[control(i)]+'控制':'無人控制')+(i<40?'　'+(rail(i)?'鐵路':'非鐵路')+(peace(i)?'　停火中':''):'')+'</p><p>'+(i<40?'相鄰地點':'外援投射')+'　'+neighbors.map(name).join('、')+'</p>'+a.join('')+(i<=39?btn('region:'+zone(i),zones[zone(i)]+'計分　'+thresholds[zone(i)].join(' / '),'sub wide'):''))
+}
+function status(){
+ const st=zones.map((z,i)=>{let a=stats(i);return '<tr><td>'+z+'</td>'+[B,R].map(p=>'<td>'+a[p].n+' 格 '+a[p].s+'★　'+a[p].label+' <b>'+a[p].pts+'</b></td>').join('')+'</tr>'}).join('');
+ popup('<h2>戰局總覽</h2><p>國運 '+(S.vp?faction(leader())+'領先 '+Math.abs(S.vp)+' VP':'平手')+'　警戒 '+S.alert+' · '+alertLabel()+'　外交牌由'+faction(S.diplomat)+'持有</p><details><summary>大局警戒與停火</summary><p>'+alertRule+'</p><p>警戒 4、3、2 依序追加華東、華北、東北停火。降至 1 立即終局，國運平手由持外交牌者獲勝。</p></details>'+(watching()?'<p>'+watchCaption()+'</p>':S.ai?'<p>你執'+faction(viewer)+'　·　'+levels[S.ai.level]+' AI 執'+faction(S.ai.side)+'，手牌 '+S.hand[S.ai.side].length+' 張。</p>':'')+'<table><tr><th>預估</th><th>國民政府</th><th>中國共產黨</th></tr>'+st+'</table><p>備用骰　'+[B,R,W,Y].map(p=>color[p]+' '+pool(p)).join('　')+'</p><h3>政經動員　藍 '+S.mob.B+' ／ 紅 '+S.mob.R+'</h3><table>'+mobil.slice(1).map(([ops,d],j)=>'<tr><td>'+(j+1)+'</td><td>'+ops+' Ops</td><td>≥ '+d+'</td><td>'+mobText[j+1]+'</td></tr>').join('')+'</table><p>偶數格特權僅在對方尚未抵達該格時生效。</p>','wideModal')
+}
+const cardList=(a,none='尚無卡牌')=>a.length?'<div class="gridCards">'+a.map(id=>btn('see:'+id,printed(id))).join('')+'</div>':'<p>'+none+'</p>';
+function rules(){
+ popup('<h2>遊戲規則</h2><p>紅先藍後。AI 對戰時，你只操作自己一方。AI 會自動處理它的行動和事件，打開視窗可暫停，手牌列可調整速度。兩個 AI 互戰時，每次切換操作者前都會等待你的確認。觀戰席可檢視公開出牌，按下加速也會保留換邊確認。同機雙人則在換手時遮牌。點選地點下令，用地圖上的眼睛切換檢視模式。地圖可拖曳、滾輪或雙指縮放，按百分比可直接選倍率。點地圖的四個計分框，可查看即時計分試算。</p><div class="modegrid">'+btn('page:1','正式規則書 · 8 頁','option')+btn('board','原始版圖','option')+'</div><p><a href="assets/aid.pdf" target="_blank">開啟完整玩家速查表 PDF</a></p>'+[
+ ['部署與控制','紅方 7 點。非鐵路及南昌可集中，鐵路最多 3 處、各 1 點。藍方 6 點。華東與華中須有藍骰或與之相鄰，華北與東北最多 2 處、各 1 點，避開日控。台灣和外交格不開放部署。每格最多 3 骰，顆數嚴格領先即控制。白骰不控制。己方骰全滿 6 才可增加新骰。'],
+ ['七回合與出牌','前、中、後期依序補到 8、9、10 張。每回合先暗選頭條，按印製點數由高至低結算事件，平手紅先。再輪流各出 6、7、8 張。計分牌留到回合末會直接落敗。對手牌使用點數時也會發動對方事件。黃牌選擇由未出牌者決定。卡面優先於通則。'],
+ ['四種點數行動','一張牌只做一種行動。增兵限已有己骰或相鄰地點，敵控每點 2 Ops，解除控制後恢復 1 Ops。政變指定同格兩骰，各擲 d10 加骰點，發動方再加 Ops，嚴格勝出收編，平手或敗則失去發動骰。戰場政變使警戒 −1。動員依格數檢定，可壓制對方事件，黃牌除外。'],
+ ['會戰與支援','前期禁打黃骰，中期只能打黃骰。戰場同格自動參戰，每點 Ops 最多增加一處相鄰或鐵路遠援。敵控鎖死支援並切斷鐵路。守方僅有相鄰協防，白骰只協助同格藍方。0 Ops 可同格單挑。雙方各擲 d10（0 就是零）加戰力。三倍收編，兩倍擊潰，未達兩倍各受 1 點傷，雙方皆達 10 則各受 2 點傷。'],
+ ['大局警戒與停火',alertRule+'警戒 4、3、2 依序追加華東、華北、東北停火。停火區禁止主動會戰與政變，仍可增兵或執行事件。'],
+ ['外交與勝利','外交牌可用 4 點經營外交格，或以 4 至 6 點行動。額外增兵點限投射地點。打出後交給對手，下回合翻正。任何時期警戒降至 1 都立即和平終局，國運領先者勝，平手看外交牌。國運達 20 或後期華東計分牌全控立即勝。第七回合末若尚未分出勝負，四區依序計分，外交牌加 1，平手紅勝。'],
+ ['網頁版判例','版圖地名與舊卡地名不同時依地點編號。中期抽到前期計分仍照常結算。受事件影響而無合法出牌時略過該輪。雙方同時違規留計分牌時採和平停戰比序。第七回合末警戒降至 1 時依第 6 頁與第 7 頁勝利條件③立即和平終局，跳過四區總計分。卡牌指定僅在計分時升格的地點，不觸發 ★ 戰場警戒。']
+ ].map(([l,s])=>'<details><summary>'+l+'</summary><p>'+s+'</p></details>').join('')+btn('legend','版圖圖例','sub wide'),'wideModal')
+}
+function legend(){
+ popup('<h2>版圖圖例</h2><p>★ 戰場格　● 一般格　蘇／美 外援投射點</p><p>黑白枕木為鐵路，深色線為陸路，紅虛線連接戰區，藍線跨江或跨海。中斷鐵路以紅色短線標示。</p><div class="keydice">'+[R,B,W,Y].map(c=>'<div>'+die(c,4)+title[c]+'</div>').join('')+'</div><p>圓點顏色代表控制方，深色代表無人控制。小金點標出地點在底圖上的位置，細線連到錯開的地名。點選各區計分框查看得分條件。淺金色外圈為可操作的地點。</p>'+btn('inspect',inspect?'返回下令':'檢視地點','primary wide'))
+}
+function settings(){
+ popup('<h2>遊戲選單</h2><p>'+(watching()?watchCaption():S.ai?'你執'+faction(viewer)+'，對手為'+levels[S.ai.level]+' AI':'同機雙人')+'　·　第 '+S.turn+' 回合　·　'+phaseName()+'</p><p>每次操作後自動儲存於此瀏覽器。換裝置可匯出存檔，檔案含雙方手牌。</p><div class="modegrid">'+btn('save',icon('save')+'儲存進度','option')+btn('export','匯出存檔','option')+btn('import','匯入存檔','option')+btn('sound',icon(muted?'mute':'sound')+(muted?'開啟音效':'靜音'),'option')+(S.ai?speedButton('option'):btn('quick',quick?'開啟換手遮牌':'關閉換手遮牌','option'))+btn('full',icon('expand')+'全螢幕','option')+btn('log','對局紀錄','option')+btn('status','戰局總覽','option')+btn('catalog','卡牌圖鑑','option')+btn('restart','新局與選邊','option')+'</div>'+btn('watchSetup',icon('eye')+'新局 · AI 對 AI 觀戰','sub wide watchNew')+btn('sim',icon('speed')+'快速模擬與勝率','sub wide watchNew'))
+}
+function suggest(){
+ const t=now(),a=t.p===R?[19,19,38,38,26,27,37]:[26,26,26,23,13,2];
+ while(t.n){
+  const i=a.findIndex(j=>setupOK(j));let j=i>=0?a.splice(i,1)[0]:land.find(i=>setupOK(i));
+  if(!j)break;choose(options().findIndex(o=>o.site===j))
+ }
+}
+function act(action){
+ let [cmd,v,w,k]=action.split(':'),t=now(),p=viewer,i=Number(v);
+ if((watching()||cpuTurn())&&['play','accept','extra','pick','auto','undo','hide','ready'].includes(cmd))return;
+ switch(cmd){
+ case 'sim':simulation.command(v,w);return;
+ case 'watchSetup':watchSetup();return;
+ case 'rival':setRival(v,Number(w));return;
+ case 'handoff':handoff();return;
+ case 'side':lobbySide=v;updateLobby();return;
+ case 'level':lobbyLevel=i;updateLobby();return;
+ case 'begin':selectMode(v);return;
+ case 'resume':leaveLobby();return;
+ case 'pace':switchPace();return;
+ case 'report':showReport();return;
+ case 'retry':pausedAI=false;render();return;
+ case 'card':card(v);return;
+ case 'see':card(v,false);return;
+
+ case 'play':if(t&&legalHand(t).includes(v))change(()=>{play(p,v,w,k==='first');run()});return;
+ case 'accept':change(accept);return;
+ case 'extra':change(()=>{S.q.shift();next(turn(p));run()});return;
+ case 'site':{
+  if($('#map').classList.contains('compact')){focusSites([i]);return}
+  let a=optionList.map((o,k)=>o.site===i?k:-1).filter(x=>x!==-1);
+  if(inspect||a.length!==1||['coup','battle','damage','convertPick','split','merge'].includes(t?.type)){locationInfo(i);return}
+  act('pick:'+a[0]);return
+ }
+ case 'pick':{
+  let undo=['place','gain','setup'].includes(t.type);
+  change(()=>choose(i),undo);return
+ }
+ case 'auto':change(suggest,true);return;
+ case 'undo':if(back.length){S=JSON.parse(back.pop());storeGame();render()}return;
+ case 'in':magnify(1.25);return;
+ case 'out':magnify(.8);return;
+ case 'bigMap':toggleBigMap();return;
+ case 'scale':scaleMenu();return;
+ case 'zoomTo':close();magnify(i/100/atlasZoom);return;
+ case 'fit':close();resetView();return;
+ case 'region':regionInfo(i);return;
+ case 'locate':close();focusSites([i]);return;
+ case 'jump':popup('<h2>戰區定位</h2><div class="modegrid">'+[...zones.map(z=>z+'戰區'),'蘇聯外交格','美國外交格'].map((z,j)=>btn('focus:'+j,z,'option')).join('')+'</div><h3>戰區計分</h3><div class="modegrid">'+zones.map((z,j)=>btn('region:'+j,z+'　'+thresholds[j].join(' / '),'option')).join('')+'</div>');return;
+ case 'focus':close();focusSites(i<4?area(i):[i+36]);return;
+ case 'inspect':inspect=!inspect;close();mapView();flash(inspect?'檢視模式 · 點選地點查看詳情':'下令模式');return;
+ case 'close':close();return;
+ case 'ready':$('#curtain').hidden=true;$('#curtain').innerHTML='';return;
+ case 'hide':hideFor(viewer);return;
+ case 'sort':sorted=!sorted;hand();$('.rack').scrollLeft=0;return;
+ case 'settings':settings();return;
+ case 'status':status();return;
+ case 'rules':rules();return;
+ case 'board':popup('<div class="kicker">四大戰區 · 1927 年固定配置</div><a href="assets/board.webp" target="_blank"><img class="manual" alt="原始版圖" src="assets/board.webp"></a><p>點擊版圖可在新分頁放大查看。</p>','manualModal');return;
+ case 'page':{
+  let path='assets/rules/p-'+i+'.jpg';
+  popup('<div class="reader">'+range(1,8).map(n=>btn('page:'+n,n,'sub '+(i===n?'primary':''))).join('')+'</div><a href="'+path+'" target="_blank"><img class="manual" src="'+path+'" alt="正式規則書第 '+i+' 頁，點擊放大"></a>','manualModal');return
+ }
+ case 'legend':legend();return;
+ case 'deck':popup('<h2>牌庫剩餘 '+S.deck.length+' 張</h2><h3>駐場事件</h3>'+cardList(S.active)+'<h3>棄牌堆</h3>'+cardList(S.discard.slice().reverse())+'<h3>已移出遊戲</h3>'+cardList(S.out),'wideModal');return;
+ case 'catalog':popup('<h2>卡牌圖鑑</h2>'+['C','E','M','L'].map((k,i)=>'<details><summary>'+(['美蘇外交牌',...phases][i])+' · '+deck(k).length+' 張</summary>'+cardList(deck(k))+'</details>').join(''),'wideModal');return;
+ case 'exposed':if(watching()||viewer!==R||!S.round.open)return;popup('<h2>藍方公開手牌</h2>'+cardList(S.hand.B),'wideModal');return;
+ case 'log':showJournal(v||'all');return;
+ case 'fold':toggleJournal();return;
+ case 'battleLog':showJournal('all',false,i);return;
+ case 'quick':quick=!quick;try{localStorage.setItem('destiny.open',quick?'yes':'no')}catch{}settings();return;
+ case 'sound':muted=!muted;try{localStorage.setItem('destiny.mute',muted?'yes':'no')}catch{}settings();ping();return;
+ case 'full':close();if(document.fullscreenElement)document.exitFullscreen();else if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>flash('此裝置不支援全螢幕'));else flash('此裝置不支援全螢幕');return;
+ case 'save':close();flash(storeGame()?'已儲存至此瀏覽器':'無法儲存，請匯出存檔');return;
+ case 'export':{let a=document.createElement('a');a.download='中國之命運-回合'+S.turn+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);return}
+ case 'import':popup('<h2>匯入存檔</h2><p>選擇本遊戲匯出的檔案，將取代此局進度。</p><input type="file" accept=".json" id="load">');return;
+ case 'restart':openLobby();return;
+ case 'new':beginGame(v);return
+ }
+}
+document.addEventListener('click',e=>{
+ if(!allowClick&&e.target.closest('#atlas')&&e.detail)return;
+ let b=e.target.closest('[data-act]');if(b)act(b.dataset.act);
+ if(e.target===D){let a=D.getBoundingClientRect();if(e.clientX<a.left||e.clientX>a.right||e.clientY<a.top||e.clientY>a.bottom)close()}
+});
+document.addEventListener('change',async e=>{
+ if(e.target.id!=='load'||!e.target.files.length)return;
+ let old=S;
+ try{
+  let obj=JSON.parse(await e.target.files[0].text());
+  if(!validAI(obj.ai)||obj.version!==1||!Array.isArray(obj.board)||!Array.isArray(obj.q)||!Array.isArray(obj.log)||!range(1,7).includes(obj.turn)||!obj.hand||(!obj.winner&&!obj.q.length))throw Error();
+  for(let a of [obj.hand.R,obj.hand.B,obj.deck,obj.active,obj.discard,obj.out])if(!Array.isArray(a)||!a.every(id=>Object.hasOwn(CARDS,id)))throw Error();
+  S=obj;for(const i of all)if(!Array.isArray(dice(i))||dice(i).length>3||dice(i).some(d=>!Object.hasOwn(maxDice,d.c)||!range(1,6).includes(d.n)))throw Error();
+  validateStateStrings(S);viewer=viewSide();pausedAI=false;aiFocus=0;back=[];inspect=false;resetView(true);
+  render();leaveLobby();storeGame();if(!S.ai&&!quick&&!S.winner)hideFor(viewer)
+ }catch{S=old;viewer=viewSide();if(live)render();popup('<h2>無法讀取這份存檔</h2><p>請選擇遊戲匯出的 JSON 檔。</p>'+btn('import','重新選擇','primary wide'))}
+});
+
+function validateStateStrings(obj){if(typeof obj==='string'&&/[<>"&]/.test(obj))throw Error();if(obj&&typeof obj==='object')Object.values(obj).forEach(validateStateStrings)}
+const atlas=$('#atlas');
+bindAtlas(atlas);
+atlas.addEventListener('pointerover',e=>{
+ let b=e.target.closest('.node');if(!b||fingers.size||e.pointerType==='touch')return;
+ let i=+b.dataset.act.split(':')[1];over=i;setTimeout(()=>{
+  if(i!==over||fingers.size||!b.isConnected)return;
+  let r=b.getBoundingClientRect(),f=atlas.getBoundingClientRect(),el=$('#tip');
+  el.innerHTML=nodeText(i)+'<br>'+(i<40?(rail(i)?'鐵路':'非鐵路')+(peace(i)?' · 停火':''):'外交格')+'　'+dice(i).map(d=>color[d.c]+d.n).join(' ')+'<br>'+optionList.filter(o=>o.site===i).map(o=>o.label).join(' ／ ');
+  el.style.cssText='display:block;left:'+Math.max(8,Math.min(f.width-228,r.left-f.left-60))+'px;top:'+(r.top-f.top<100?r.bottom-f.top+18:r.top-f.top-92)+'px'
+ },390)
+});
+atlas.addEventListener('pointerout',e=>{over=-1;$('#tip').style.display='none'});
+new ResizeObserver(resize).observe(atlas);
+D.addEventListener('close',scheduleAI);
+if(restored){live=true;render();if(!S.ai&&!quick&&!S.winner)hideFor(viewer)}else openLobby();
