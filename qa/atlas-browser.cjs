@@ -10,7 +10,8 @@ const {chromium}=require('playwright'),assert=require('assert').strict,fs=requir
  page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error(m.text())}});
  const shot=async k=>{await page.waitForTimeout(100);await page.screenshot({path:'qa/atlas-'+k+'.png'})};
  const click=a=>page.locator('[data-act="'+a+'"]:visible').first().click();
- await page.goto(url);await click('begin:solo');
+ const originalMap=p=>p.evaluate(()=>{for(const i of [8,19,20,36])choose(options().findIndex(o=>o.site===i));render();storeGame()});
+ await page.goto(url);await click('begin:solo');await originalMap(page);
  const check=()=>page.evaluate(()=>{
   let map=$('#map').getBoundingClientRect(),nodes=[...document.querySelectorAll('.node,.regionScore')];
   const frame=$('#atlas').getBoundingClientRect();
@@ -72,7 +73,7 @@ const {chromium}=require('playwright'),assert=require('assert').strict,fs=requir
  const mobile=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
  mobile.setDefaultTimeout(3000);mobile.on('pageerror',e=>errors.push(e.message));await mobile.goto(url);
  const tap=a=>mobile.locator('[data-act="'+a+'"]:visible').first().tap();
- await tap('begin:solo');await tap('fit');await tap('region:2');await tap('focus:2');
+ await tap('begin:solo');await originalMap(mobile);await tap('fit');await tap('region:2');await tap('focus:2');
  await tap('fit');await tap('site:19');assert(await mobile.evaluate(()=>atlasZoom>1&&now().n===7));
  await tap('site:19');assert(await mobile.evaluate(()=>now().n===6));
  await tap('undo');await tap('fit');

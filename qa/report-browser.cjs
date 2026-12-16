@@ -13,7 +13,7 @@ const {chromium}=require('playwright'),assert=require('assert').strict,fs=requir
    const fits=()=>page.evaluate(()=>D.scrollWidth<=D.clientWidth+1&&document.body.scrollWidth===innerWidth);
    await click('begin:pair');
    await page.evaluate(()=>{
-    quick=true;S.turn=5;S.ar=2;S.alert=5;S.hand={R:['L43'],B:['L42']};S.q=[turn(R),turn(B)];
+    quick=true;for(const i of [8,19,20,36])choose(options().findIndex(o=>o.site===i));S.turn=5;S.ar=2;S.alert=5;S.hand={R:['L43'],B:['L42']};S.q=[turn(R),turn(B)];
     S.board=S.board.map(()=>[]);addPoint(14,R,true,4);addPoint(20,R,true,2);addPoint(20,B,true,5);addPoint(23,B,true,3);
     S.log=[];render();act('play:L43:battle');
     const site=i=>act('pick:'+options().findIndex(o=>o.site===i));

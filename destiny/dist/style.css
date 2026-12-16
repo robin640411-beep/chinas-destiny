@@ -643,6 +643,7 @@ dialog.simDialog{width:min(640px,95vw);padding:28px 30px;font-variant-numeric:ta
 .simSeat strong{letter-spacing:.07em;font-size:20px}
 .simSeat small{display:block;letter-spacing:.09em;color:#f5dcb0}
 .simSeat .simChoices{margin:12px auto;background:#06101c8a}
+#simToggle,.simChoices button{transition:none}
 .simChoices button{width:0;min-width:0;flex:1;height:36px;letter-spacing:.025em}
 .simChoices button[aria-pressed=true]{background:#e8ca92;color:#2d231b;font-weight:bold;opacity:1}
 .simResult{justify-content:center;align-items:baseline}
@@ -691,3 +692,61 @@ dialog.simDialog{width:min(640px,95vw);padding:28px 30px;font-variant-numeric:ta
  .simSeat strong,.simSeat .simChoices button{font-size:13px}
  .simResult b{font-size:21px}
 }
+
+/* 開局分配與回合內的臨時戰場。顏色仍表示控制權。 */
+.node.chosenField .pin{text-decoration:underline;text-underline-offset:.06em}
+.node.newField .pin,.node.offField .pin{position:relative}
+.node.newField .pin:after,.node.offField .pin:after{position:absolute;bottom:-.43em;left:-.44em;width:1.08em;height:1.08em;border-radius:50%;background:#12574a;border:1px solid #fff0b6;color:#fff6d4;font:700 1em/1 var(--sans);content:'+'}
+.node.offField .pin:after{background:#81251d;content:'×'}
+.fieldNote{color:var(--gold)}
+.draftTrack{display:flex;gap:4px;margin:11px 0 15px}
+.draftTrack>div{min-width:0;flex:1;background:#0a16227d;border-radius:4px;text-align:center;box-shadow:inset 0 0 0 1px #cfb3783b;padding:9px 1px 7px}
+.draftTrack .here{box-shadow:inset 0 0 0 1px var(--gold);background:#5d4931}
+.draftTrack b{display:flex;align-items:center;justify-content:center;gap:3px;font-size:13px}
+.draftTrack .coin{width:17px}
+.draftTrack small{display:block;margin-top:5px;color:#c7d0d5}
+.draftTrack .here small,.draftZone summary span{color:var(--gold)}
+details.draftZone,.draftLocked{font-size:15px;padding:0;margin:5px 0;border:1px solid var(--line);border-radius:4px}
+.draftZone summary,.draftLocked{padding:10px 12px}
+.draftZone summary{cursor:pointer;background:#243c4d}
+.draftZone summary span,.draftLocked span{float:right;font-size:14px}
+.draftLocked{color:#bfc6c5;background:#0a151c91}
+.draftZone>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:6px}
+.draftZone .option{padding:6px 3px;margin:0;font-size:14px;min-height:40px}
+@media(max-width:800px){
+ .draftTrack{margin:7px 0;gap:5px}
+ .draftTrack>div{padding:6px 1px}
+ .draftTrack small{margin-top:2px}
+ .orders .draftTrack .coin{width:16px}
+ .orders .draftZone .option{display:block}
+}
+
+.simRow[hidden]{display:none}
+
+/* 戰略佈局擴充圖鑑與更新說明 */
+.lobbyLinks{flex-wrap:wrap;row-gap:4px}
+.lobbyLinks button{padding-inline:clamp(6px,2vw,17px);white-space:nowrap}
+.lobbyLinks [data-act="expansion"],.lobbyLinks [data-act="changelog"]{color:#ffda87}
+.updateModal .updateBanner{margin:10px 0 16px;padding:12px 15px;border:1px solid #d7b4717a;border-radius:6px;background:linear-gradient(135deg,#1d3548,#132432)}
+.updateModal .updateBanner strong{display:block;color:#ffe0a3;font-size:16px;letter-spacing:.04em;line-height:1.45}
+.updateModal .updateBanner small{display:block;margin-top:5px;color:#c9d3d8;font-size:13.5px;line-height:1.55}
+.updateList{display:flex;flex-direction:column;gap:11px;margin:0 0 16px}
+.updateItem{padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:#0c182299}
+.updateHead{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:6px}
+.updateHead h3{margin:0;font-size:16.5px;color:#f7e4bc;letter-spacing:.03em}
+.updateTag{display:inline-block;padding:2px 8px;border-radius:3px;background:#354d61;border:1px solid #dfb97385;color:#ffdf9e;font:600 12px/1.4 var(--sans);letter-spacing:.06em}
+.updateItem p{margin:0;font-size:14.5px;line-height:1.68;color:#d6dde0}
+@media(max-width:440px){.lobbyLinks button{font-size:13px;padding:9px 7px}.lobbyLinks button+button:before{height:.95em}}
+.expansionCards{gap:16px 12px;margin:18px 0 6px}
+.expansionCards button{min-width:0;padding:0 0 9px;display:flex;flex-direction:column;align-items:center;gap:5px}
+.expansionCards .printed{width:100%;display:block;margin-bottom:5px}
+.expansionCards b{color:var(--gold);font:600 .91rem Georgia,serif}
+.expansionCards span{font-size:.9rem}
+.newCardView{width:min(88vw,450px);max-width:100%;margin:auto}
+.newCardView h3{margin:0 24px 16px 0;color:var(--gold);font-size:1rem;line-height:1.5}
+.newCardView img{display:block;max-height:74dvh;width:100%;object-fit:contain;margin:0 auto 12px}
+@media(max-width:650px){.expansionCards{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:374px){.lobbyLinks button{padding-inline:5px;letter-spacing:0}}
+.handbar .heldDip,.seat .heldDip{color:#f2cf88;font:500 14px/1.2 var(--song);letter-spacing:.03em}
+.tile.dip::after{content:'另持';position:absolute;top:4px;right:4px;background:#193345ed;color:#ffda94;font:600 13px/1.4 var(--song);padding:1px 5px;border-radius:3px}
+@media (max-width:700px){.handbar .heldDip{display:none}.seat .heldDip{margin-top:2px;font-size:12px}}

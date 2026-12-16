@@ -3,7 +3,6 @@
 const attr=(p,k,v)=>step('attr',p,{k,v});
 const ownAt=(p,a=land)=>a.filter(i=>has(i,p)), controlled=(p,a=land)=>a.filter(i=>control(i)===p);
 const NE=area(0),N=area(1),E=area(2),C=area(3),south=[...E,...C],north=[...NE,...N],mid=[...N,...E];
-const ordinary=land.filter(i=>!star(i)),rural=ordinary.filter(i=>!rail(i)&&i!==30);
 const nonY='RBW',cities=[13,14,26,27,37];
 const handMenu=(p,label,ids,fn,more=[])=>menu(p,label,ids.map(id=>opt(cardName(id),fn(id),null,id)).concat(more));
 const demand=(p,min,yes,no=null)=>handMenu(p,'棄掉一張 '+min+' Ops 以上手牌',S.hand[p].filter(k=>!scoring(k)&&effective(p,k)>=min),id=>[step('discard',p,{id}),...yes],no?[opt('不棄牌',no)]:[]);
@@ -13,6 +12,8 @@ const convert=(p,sites,c,to=p,n=1,optional=false)=>T('convertPick',p,{sites,c,to
 const bonus=(p,sites,n=1)=>step('bonus',p,{sites,n});
 const moveChoice=(p,id)=>step('moveChoice',p,{id});
 function effects(id,p,source,head){
+ if(isExpansion(id))return expansionEffects(id,p,source);
+ const ordinary=land.filter(i=>!star(i)),rural=ordinary.filter(i=>!rail(i)&&i!==30);
  const q=other(p),r=S.round;
  const add=(a,n=1,c=p,extra={})=>gain(p,c,a,1,{amount:n,...extra}), drop=(a,n=1,c=p,times=1,optional=false)=>gain(p,c,a,times,{amount:n,newDie:true,distinct:true,optional});
  const spread=(a,n,c=p,extra={})=>gain(p,c,a,n,extra), each=(a,times,n=1,optional=true,c=p)=>gain(p,c,a,times,{amount:n,distinct:true,optional});
@@ -141,6 +142,8 @@ function effects(id,p,source,head){
 function cardStep(t){
  let {op,p,i,id,n,c,sites}=t,q=other(p),r=S.round;
  switch(op){
+ case 'starEvent':return resolveStarEvent(t);
+ case 'cardField':return eventField(t);
  case 'attr':r[t.k]=t.v;note(t.k==='noWhite'?'西安本回合白骰不參與聯防。':where(t.v)+(t.k==='lock'?'本回合禁止放點。':'本回合藍方攻擊修正 −2。'));break;
  case 'block':
   if(!r.noPlace[q].includes(t.v))r.noPlace[q].push(t.v);
@@ -176,7 +179,7 @@ function cardStep(t){
   next([p,W].includes(CARDS[id].col)?playEvent(p,id):[moveChoice(p,id),step('spent',p,{id})]);break;
  case 'moveChoice':{
   let a=legalModes(p,id).filter(m=>m!=='event'&&!(t.afterEvent&&CARDS[id].col!==Y&&m==='mobil'));if(!a.length)a=['pass'];
-  next(menu(p,'使用《'+cardName(id)+'》點數',a.map(m=>opt(modeNames[m],[move(p,id,m)]))));break
+  next(menu(p,'使用《'+cardName(id)+'》點數',a.map(m=>opt(modeLabel(m,p),[move(p,id,m)]))));break
  }
  case 'replay':removeCard(S.discard,id);next(playEvent(p,id));break;
  case 'revolt':{
@@ -194,4 +197,152 @@ function cardStep(t){
  default:throw Error(op)
  }
 }
-const modeNames={place:'放點增兵',battle:'聯合會戰',coup:'政變',mobil:'政經動員',event:'發動事件',dplace:'外交放點',dcoup:'外交政變',pass:'放棄無法使用的點數'};
+const modeNames={establish:'建立戰場 · 3 OP',revoke:'移除戰場 · 2 OP',shiftField:'戰略轉移 · 4 OP',place:'放點增兵',battle:'聯合會戰',coup:'政變',mobil:'政經動員',event:'發動事件',dplace:'外交放點',dcoup:'外交政變',pass:'放棄無法使用的點數'};
+
+// 戰略佈局擴充。事件變更同樣受封鎖和駐場保護。
+const expansionIds=['E37','E38','M39','M40','M41','L46','L47','L48'];
+const isExpansion=id=>expansionIds.includes(id);
+const starStep=(id,p,stage,more={})=>step('starEvent',p,{id,stage,...more});
+const starEdit=(id,p,i,on,from)=>step('cardField',p,{event:id,i,on,...(from?{from}:{})});
+const openField=i=>!star(i)&&!blockedField(i);
+const removable=(p,i)=>star(i)&&!protectedField(i,p);
+const disputed=i=>!control(i)||has(i,R)&&has(i,B);
+const expansionSites=(id,p)=>land.filter(i=>{
+ switch(id){
+  case 'E37':return rail(i)&&openField(i)&&has(i,B);
+  case 'E38':return i!==30&&!rail(i)&&!star(i)&&link(i,R)&&canAdd(i,R);
+  case 'M40':return zone(i)>=2&&star(i)&&link(i,Y);
+  case 'L46':return has(i,B)&&(star(i)||!blockedField(i));
+  case 'L48':return removable(p,i)&&disputed(i);
+  default:return false
+ }
+});
+const eventDestinations=c=>land.filter(i=>has(i,c)&&openField(i));
+const eventSources=(c,id)=>land.filter(i=>has(i,c)&&star(i)&&(c===Y||!protectedField(i,c))&&(id!=='E38'||rail(i)));
+// 事件結算與 AI 預覽共用條件。農村的控制權由增援、拆骰後的骰數決定。
+const railOrigins=i=>area(zone(i)).filter(j=>!rail(j)&&star(j));
+const ruralRemovals=(i,owner=control)=>{
+ const here=area(zone(i));
+ return here.filter(j=>!rail(j)&&owner(j)===R).length>=2?here.filter(j=>rail(j)&&removable(R,j)):[]
+};
+const japanReinforcements=()=>NE.filter(i=>has(i,Y)&&canAdd(i,Y));
+const reopenSites=(p,z)=>fieldCount(z)<=2?area(z).filter(i=>openField(i)&&has(i,p)):[];
+function validEventEdit(f,state){
+ const {event:id,i,p,on,from}=f;
+ if(on===state.has(i)||from!==undefined&&(!on||from===i||!state.has(from)))return false;
+ switch(id){
+  case 'E37':return p===B&&on&&rail(i)&&(from?!rail(from)&&zone(i)===zone(from):!area(zone(i)).some(j=>!rail(j)&&state.has(j)));
+  case 'E38':return p===R&&(on?!!from&&rail(from)&&!rail(i)&&i!==30:rail(i));
+  case 'M39':return i===27&&on&&!from;
+  case 'M40':return !on&&zone(i)>=2;
+  case 'M41':return !!from;
+  case 'L46':return p===B&&on&&!from;
+  case 'L47':return p===R&&!!from;
+  case 'L48':return !from&&(!on||area(zone(i)).filter(j=>state.has(j)).length<=2);
+  default:return false
+ }
+}
+function eventField(f){
+ const {event:id,p,i,on,from}=f,z=zone(i);
+ const state=new Set(land.filter(star));
+ if(!validEventEdit(f,state)||on&&blockedField(i)||id!=='M41'&&protectedField(from||i,p)){
+  note(id+' 戰場變更條件已不成立。','layout');return
+ }
+ const changes=unique(from?[zone(from),z]:[z]).map(k=>({k,n:fieldCount(k),a:stats(k)}));
+ S.round.layout.push({p,i,on,event:id,...(from?{from}:{})});
+ const verb=from?'將'+where(from)+'的戰場移至'+where(i):'在'+where(i)+(on?'建立':'移除')+'實體戰場';
+ note(id+'《'+cardName(id)+'》'+verb+'，不消耗 OP。','layout',{p,site:i,...(from?{from}:{})});
+ for(const {k,n,a} of changes){
+  const b=stats(k),total=fieldCount(k);
+  note(zones[k]+'戰場 '+n+' → '+total+' 格。'+(!total?'本區只計在場。':!n?'恢復一般計分。':'')+
+   '試算　紅 '+a.R.pts+' → '+b.R.pts+'、藍 '+a.B.pts+' → '+b.B.pts+'，不立即計分。','layout',{p,site:zone(i)===k?i:from})
+ }
+ if(id==='M40'&&fieldCount(z)<=2){
+  S.round.fieldBlocks=unique([...(S.round.fieldBlocks||[]),z]);
+  note('M40　'+zones[z]+'只剩 '+fieldCount(z)+' 個實體戰場，本回合雙方均不得在該區建立或移入戰場。','layout')
+ }
+}
+function expansionEffects(id,p,source){
+ const pick=(label,sites,steps)=>select(p,id+' · '+label,sites,steps);
+ const later=(stage,args)=>starStep(id,p,stage,args);
+ const edit=(i,on,from)=>starEdit(id,p,i,on,from);
+ switch(id){
+  case 'E37':return [pick('選擇有藍骰的鐵路一般格',expansionSites(id,p),[put(p,'@',B,2),later('rail',{i:'@'})])];
+  case 'E38':return [pick('選擇非鐵路一般格增援',expansionSites(id,p),[put(p,'@',R,2),split(R,['@'],1,{min:3,maxCount:1,event:id}),later('rural',{i:'@'})])];
+  case 'M39':return [edit(27,true),later('shanghai')];
+  case 'M40':return [pick('選擇華東或華中有黃骰或與黃骰相鄰的戰場',expansionSites(id,p),[
+   edit('@',false),damage(p,['@'],nonY,2,{optional:true,event:id,label:'移除最多 2 點非黃骰'}),put(p,'@',Y,2)])];
+  case 'M41':return [pick('東北黃骰增援 2 點',japanReinforcements(),[{...put(p,'@',Y,2),event:id}]),
+   later('shift',{c:Y}),later('checkJapan',{source})];
+  case 'L46':return [pick('藍骰一般格立星，戰場增援 2 點',expansionSites(id,p),[later('sweep',{i:'@'})]),later('sweepLoss')];
+  case 'L47':return [later('shift',{c:R})];
+  case 'L48':return [later('mediate')];
+ }
+}
+function resolveStarEvent(t){
+ const {id,p,i,c,stage,source,from,z}=t;
+ const edit=(j,on,origin)=>starEdit(id,p,j,on,origin);
+ const later=(kind,args)=>starStep(id,p,kind,args);
+ const chooseSite=(label,sites,steps)=>select(p,id+' · '+label,sites,steps);
+ const list=(label,choices,text='')=>menu(p,id+' · '+label,choices,text);
+ switch(stage){
+  case 'rail':{
+   const rural=railOrigins(i);
+   next(rural.length?chooseSite('移出同區非鐵路戰場至'+name(i),rural,[edit(i,true,'@')]):edit(i,true));break
+  }
+  case 'rural':{
+   const moves=blockedField(i)?[]:eventSources(R,id).map(j=>opt('轉移　'+name(j)+' 至'+name(i),[edit(i,true,j)],j));
+   for(const j of ruralRemovals(i))moves.push(opt('移除　'+name(j)+'戰場',[edit(j,false)],j));
+   next(list('轉移或移除鐵路戰場',moves));break
+  }
+  case 'shanghai':{
+   const yellow=put(p,27,Y,3,true);
+   if(room(27)){next(yellow);break}
+   if([R,B,Y].every(k=>has(27,k))){
+    const x=roll(),y=roll(),loser=x<y?R:x>y?B:null;
+    const text='上海三方同格，紅方 d10 擲出 '+x+'，藍方 d10 擲出 '+y+'。'+(loser?faction(loser)+'移除一顆骰，放入黃 3。':'平手，兵力不變。');
+    note(text,'roll');
+    next(msg(p,'上海租界',text,{rolls:[[R,x],[B,y]]}),loser&&step('pull',p,{i:27,uid:of(27,loser)[0].uid}),loser&&yellow);
+   }else next(list('移除一顆非黃骰並放入黃 3',dice(27).filter(d=>d.c!==Y).map(d=>opt('上海 · 移除'+dieText(d),[step('pull',p,{i:27,uid:d.uid,event:id}),yellow],27))));
+   break
+  }
+  case 'shift':{
+   const destinations=eventDestinations(c),sources=eventSources(c,id);
+   const moves=destinations.length?sources.map(j=>opt('移出　'+name(j),[later('target',{c,from:j})],j)):[];
+   if(c===Y&&moves.length)moves.push(opt('不轉移日軍戰場'));
+   next(list('選擇有'+color[c]+'骰的移出戰場',moves,'移入地也須有'+color[c]+'骰，可同區或跨區。'));break
+  }
+  case 'target':
+   next(chooseSite('從'+name(from)+'移至有'+color[c]+'骰的一般格',eventDestinations(c),[edit('@',true,from),...(c===R?[put(R,'@',R,1)]:[])]));break;
+  case 'checkJapan':{
+   const n=land.filter(j=>star(j)&&control(j)===Y).length;
+   note('關東軍特別大演習結算，日軍控制 '+n+' 個實體戰場。','event');
+   if(n>=3)vp(source,-1,'日軍控制至少三個戰場，出牌者');break
+  }
+  case 'sweep':next(star(i)?put(B,i,B,2):edit(i,true));break;
+  case 'sweepLoss':{
+   const sites=controlled(B).filter(j=>star(j)&&has(j,R));
+   if(sites.length)next(damage(B,sites,R,1,{label:'藍控戰場移除 1 點紅骰'}));break
+  }
+  case 'mediate':{
+   const targets=expansionSites(id,p),choices=[];
+   for(const k of [0,1,2,3]){
+    const a=targets.filter(j=>zone(j)===k);
+    if(a.length)choices.push(opt(zones[k]+' · 調處撤星',[later('remove',{z:k})]));
+    const b=reopenSites(p,k);
+    if(b.length)choices.push(opt(zones[k]+' · 重啟焦點',[chooseSite('立星並增援 1 點',b,[edit('@',true),put(p,'@',p,1)])]))
+   }
+   if(targets.length)choices.push(opt('不移除戰場'));
+   next(list('選擇戰區與調處方式',choices,'同區移除一或兩個合格戰場，共得 1 VP。戰場不超過兩格時，也可在有己方骰的一般格立星。'));break
+  }
+  case 'remove':{
+   const a=expansionSites(id,p).filter(j=>zone(j)===z);
+   if(!a.length)break;
+   const job=chooseSite(zones[z]+'調處撤星'+(t.second?' · 第二處可略過':''),a,[edit('@',false)]);
+   if(t.second){job.optional=true;next(job)}
+   else next(job,later('remove',{z,second:true}),points(p,1));
+   break
+  }
+  default:throw Error(id+' 未知事件階段');
+ }
+}

@@ -1,9 +1,9 @@
 'use strict';
 const simulation=(()=>{
  const storageKey='destiny.simulation.wins.v1',api=document.body.dataset.winApi;
- let ratings={R:1,B:1},limit=10,batch=[0,0],running=null,status='',notice='';
+ let ratings={R:1,B:1},limit=10,batchLimit=10,batch=[0,0],running=null,status='',notice='';
  let record,others={},temporary=false,dirty=false,busy=false,timer,urgent=false;
- const pair=()=>''+ratings.R+ratings.B;
+ const pair=()=>'X'+ratings.R+ratings.B;
  const total=([r,b])=>r+b;
  const add=([r,b],[x,y])=>[r+x,b+y];
  function read(){
@@ -11,7 +11,7 @@ const simulation=(()=>{
   if(raw){
    const data=JSON.parse(raw);
    if(!/^[0-9a-f]{32}$/.test(data.source)||!data.pairs||Array.isArray(data.pairs)||
-    !Object.entries(data.pairs).every(([k,v])=>/^[012]{2}$/.test(k)&&Array.isArray(v)&&v.length===2&&v.every(n=>Number.isSafeInteger(n)&&n>=0)))throw Error('統計格式錯誤');
+    !Object.entries(data.pairs).every(([k,v])=>/^[FPTX]?[012]{2}$/.test(k)&&Array.isArray(v)&&v.length===2&&v.every(n=>Number.isSafeInteger(n)&&n>=0)))throw Error('統計格式錯誤');
    return data
   }
   const source=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
@@ -48,7 +48,7 @@ const simulation=(()=>{
   if(busy){urgent=true;return}
   busy=true;
   const source=record.source;
-  dirty=false;
+  dirty=false;paint();
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
   try{
    const resp=await fetch(api,{...options(),signal:controller.signal});
@@ -74,7 +74,7 @@ const simulation=(()=>{
   const n=total(batch),k=pair();
   const player=(i)=>rate(batch[i],n);
   $('#simProgress').textContent=status;
-  $('#simCount').textContent='本次已完成 '+n+(limit?' / '+limit:'')+' 局';
+  $('#simCount').textContent='本次已完成 '+n+(batchLimit?' / '+batchLimit:'')+' 局';
   for(const [i,p] of sides.entries()){
    $('#simRate'+p).textContent=player(i);
    $('#simWins'+p).textContent=batch[i]+' 勝'
@@ -90,7 +90,13 @@ const simulation=(()=>{
    row.querySelector('.blueWins').textContent=b+' 勝'
   };
   history('simPair',add(record.pairs[k]||[0,0],others[k]||[0,0]));
-  history('simAll',[...Object.values(record.pairs),...Object.values(others)].reduce(add,[0,0]));
+  const totals=prefix=>[...Object.entries(record.pairs),...Object.entries(others)].reduce((a,[key,v])=>key.slice(0,-2)===prefix?add(a,v):a,[0,0]);
+  history('simAll',totals('X'));
+  for(const [id,prefix] of [['simTransfer','T'],['simPrior','P'],['simTemporary','F'],['simLegacy','']]){
+   const old=totals(prefix);
+   $('#'+id).hidden=!total(old);
+   history(id,old)
+  }
   $('#simSaved').textContent=temporary?'瀏覽器無法儲存，勝場只保留至本頁關閉':!api?'儲存於此瀏覽器':notice.startsWith('同步失敗')?notice:dirty||busy?'同步至私人站中…':notice;
   $('#simRetry').hidden=!api||temporary||!notice.startsWith('同步失敗')
  }
@@ -114,13 +120,13 @@ const simulation=(()=>{
    choices(p,faction(p)+' AI 難度',levels.map((v,i)=>[i,v]))+
    '<div class="simResult"><b id="simRate'+p+'"></b><span id="simWins'+p+'"></span></div></div>';
   const row=(id,label)=>'<div class="simRow" id="'+id+'"><div>'+label+'<small></small></div><div><b class="red"></b><small class="redWins"></small></div><div><b class="blue"></b><small class="blueWins"></small></div></div>';
-  popup('<h2>快速模擬</h2><p>雙方 AI 自動對戰至分出勝負。停止或關閉時只計入完局，原對局進度不變。</p>'+
+  popup('<h2>快速模擬</h2><p>雙方 AI 先輪選四區戰場，再自動對戰至分出勝負。採 128 張牌，含戰略佈局新增八張事件牌。佈局不限次數，跨回合保留。停止或關閉時只計入完局，原對局進度不變。</p>'+
    '<div class="simSeats">'+sides.map(seat).join('')+'</div><div class="simMeter empty"><div id="simBar"></div></div>'+
    '<div class="simLine"><span id="simCount"></span><span role="status" id="simProgress"></span></div>'+
    '<div class="simConfig">'+choices('limit','模擬局數',[[1,'1 局'],[10,'10 局'],[100,'100 局'],[0,'連續']])+
    '<button data-act="sim:toggle" id="simToggle" class="primary" disabled>準備中</button></div>'+
    '<div class="simRow simHeading"><h3>歷史勝率</h3><span>紅方</span><span>藍方</span></div>'+
-   row('simPair','目前難度組合')+row('simAll','全部模擬')+
+   row('simPair','目前難度組合')+row('simAll','128 張版合計')+row('simTransfer','120 張轉移版')+row('simPrior','舊版無轉移')+row('simTemporary','舊版臨時佈局')+row('simLegacy','舊版固定戰場')+
    '<div class="simFoot"><span>僅累計快速模擬的勝場</span><span id="simSaved"></span><button data-act="sim:sync" id="simRetry" hidden>重試</button></div>','simDialog');
   D.addEventListener('close',()=>{if(running)stop('已停止')},{once:true});
   const button=$('#simToggle');
@@ -135,7 +141,7 @@ const simulation=(()=>{
   if(dirty||busy)sync()
  }
  function run(){
-  batch=[0,0];status='模擬中';
+  batchLimit=limit;batch=[0,0];status='模擬中';
   let worker,url,task;
   const key=pair(),config={...ratings};
   const fail=e=>{
@@ -153,7 +159,7 @@ const simulation=(()=>{
     });
     if(running!==task||!D.open)return;
     const n=total(batch);
-    if(limit&&n>=limit)return stop('模擬完成');
+    if(batchLimit&&n>=batchLimit)return stop('模擬完成');
     status='第 '+(n+1)+' 局模擬中';
     paint();task.next()
    }catch(e){fail(e)}
@@ -178,8 +184,8 @@ const simulation=(()=>{
   if(key==='sync')return sync();
   if(key==='toggle')return running?stop('已停止'):run();
   if(running)return;
-  if(key==='limit')limit=+value;
-  else if(sides.includes(key)&&ratings[key]!==+value){ratings[key]=+value;batch=[0,0];status=''}
+  if(key==='limit'){limit=+value;if(!total(batch))batchLimit=limit}
+  else if(sides.includes(key)&&ratings[key]!==+value){ratings[key]=+value;batchLimit=limit;batch=[0,0];status=''}
   controls()
  }
  return {command}

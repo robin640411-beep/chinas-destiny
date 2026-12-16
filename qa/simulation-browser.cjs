@@ -25,10 +25,12 @@ const checkLayout=async p=>assert(await p.evaluate(()=>D.scrollWidth<=D.clientWi
   await snap(p,'lobby');await click(p,'sim');assert.equal(await count(p),0);
   await click(p,'sim:toggle');await done(p);
   assert.equal(await count(p),10);assert.equal(await count(p,'simPair'),10);
-  const {pairs}=await store(p);assert.deepEqual(Object.keys(pairs),['11']);assert.equal(pairs['11'][0]+pairs['11'][1],10);
-  assert.equal(await text(p,'#simRateR'),(pairs['11'][0]*10).toFixed(1)+'%');
+  const {pairs}=await store(p);assert.deepEqual(Object.keys(pairs),['X11']);assert.equal(pairs['X11'][0]+pairs['X11'][1],10);
+  assert.equal(await text(p,'#simRateR'),(pairs['X11'][0]*10).toFixed(1)+'%');
   await snap(p,'desktop');
-  await p.reload();await click(p,'sim');assert.equal(await count(p),10);
+  await click(p,'sim:limit:1');assert.equal(await text(p,'#simCount'),'本次已完成 10 / 10 局');
+  await p.evaluate(()=>{const k='destiny.simulation.wins.v1',x=JSON.parse(localStorage.getItem(k));x.pairs['11']=[8,6];x.pairs['F11']=[4,3];x.pairs['P11']=[5,6];x.pairs['T11']=[7,6];localStorage.setItem(k,JSON.stringify(x))});
+  await p.reload();await click(p,'sim');assert.equal(await count(p),10);assert.equal(await count(p,'simLegacy'),14);assert.equal(await count(p,'simTemporary'),7);assert.equal(await count(p,'simPrior'),11);assert.equal(await count(p,'simTransfer'),13);
   await click(p,'sim:R:2');await click(p,'sim:B:0');assert.equal(await count(p,'simPair'),0);
   await click(p,'sim:limit:1');await click(p,'sim:toggle');await done(p);
   assert.equal(await count(p),11);assert.equal(await count(p,'simPair'),1);
@@ -59,8 +61,8 @@ const checkLayout=async p=>assert(await p.evaluate(()=>D.scrollWidth<=D.clientWi
    const data=await store(a);
    const send=(payload)=>a.request.post(host+'/api/simulation',{data:payload});
    assert.equal((await send(data)).status(),200);
-   assert.equal((await send({...data,pairs:{'11':[0,0]}})).status(),200);
-   assert.equal((await send({...data,pairs:{'11':[-1,0]}})).status(),400);
+   assert.equal((await send({...data,pairs:{'X11':[0,0],'P11':[3,5],'F11':[2,3],'11':[1,1]}})).status(),200);
+   assert.equal((await send({...data,pairs:{'X11':[-1,0]}})).status(),400);
    assert.equal((await browser.newContext().then(c=>c.request.post(host+'/api/simulation',{data}))).status(),401);
    await a.reload();await click(a,'sim');await synced(a);assert.equal(await count(a),initial+11);
    await snap(a,'host');

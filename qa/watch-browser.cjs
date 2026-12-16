@@ -19,7 +19,12 @@ const {chromium}=require('playwright'),assert=require('assert').strict,fs=requir
    });assert(check.every(Boolean),JSON.stringify(check))
   };
   await shot('lobby');await cmd('watchSetup');await cmd('rival:R:2');await cmd('rival:B:0');await shot('setup');
-  await cmd('new:watch');await cmd('pace');await gate('B');await shot('red');
+  await cmd('new:watch');await cmd('pace');await gate('B');await shot('draft');
+  for(const [k,p] of ['R','B','R','B'].entries()){
+   assert.equal(await page.evaluate(()=>S.fields.length),k+1);
+   await cmd('handoff');await gate(p)
+  }
+  await shot('red');
   assert(await page.evaluate(()=>now().type==='setup'&&now().n===6&&S.ai.level===2&&S.ai.side==='R'&&validAI(S.ai)));
   if(!mobile){
    const freeze=async()=>{
@@ -45,13 +50,13 @@ const {chromium}=require('playwright'),assert=require('assert').strict,fs=requir
  try{
   const page=await openGame(false),mobile=await openGame(true);
   await mobile.close();
-  for(let g=0;g<3;g++){
+  for(let g=0;g<4;g++){
    const result=await page.evaluate(async g=>{
     const click=(action,root=document)=>{let b=root.querySelector('[data-act="'+action+'"]');if(!b)throw Error('missing '+action);b.click()};
     // 選定確定可走完七回合的牌序，檢查終局、動員特權與跨回合換邊。
-    if(g===2){let seed=8;Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)}
+    if(g>=2){let seed=g===2?5:3;Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)}
     if(g){
-     click('settings');click('watchSetup',D);click('rival:R:'+g,D);click('rival:B:2',D);click('new:watch',D);
+     click('settings');click('watchSetup',D);click('rival:R:'+Math.min(2,g),D);click('rival:B:2',D);click('new:watch',D);
     }
     // 直接加快兩次渲染之間的計時，換邊仍要按畫面的確認。
     if(!g)window.setTimeout=new Proxy(window.setTimeout,{apply(f,scope,[fn,delay,...rest]){return Reflect.apply(f,scope,[fn,delay===65||delay===340?0:delay,...rest])}});
@@ -81,6 +86,7 @@ const {chromium}=require('playwright'),assert=require('assert').strict,fs=requir
    },g);
    console.log(result);results.push(result)
   }
+  assert(results.some(r=>r.turn===7&&r.reason==='天命國運達 20 VP'));
   assert(results.some(r=>r.turn===7&&r.reason==='1949 年終局計分'));
   await page.screenshot({path:'qa/watch-finish.png'});
   assert.deepEqual(errors,[]);fs.writeFileSync('qa/watch-results.json',JSON.stringify({results,errors},null,2))

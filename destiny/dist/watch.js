@@ -15,7 +15,7 @@ function watchSetup(){
  rivals=watching()?{...S.ai.watch.rivals}:{R:lobbyLevel,B:lobbyLevel};
  const row=p=>'<div class="rival">'+badge(p)+'<div><strong>'+title[p]+'</strong><small>'+faction(p)+' AI</small></div></div>'+
   '<div class="levelChoices" role="group" aria-label="'+faction(p)+' AI 難度">'+levels.map((v,i)=>'<button data-act="rival:'+p+':'+i+'" aria-pressed="'+(i===rivals[p])+'">'+v+'</button>').join('')+'</div>';
- popup('<div class="eyebrow">'+icon('eye')+' 觀戰模式</div><h2>AI 對 AI</h2><p>紅方先部署。每次換邊時，按下確認才會讓另一方行動。</p>'+
+ popup('<div class="eyebrow">'+icon('eye')+' 觀戰模式</div><h2>AI 對 AI</h2><p>先由兩方 AI 輪流選定四區戰場，再部署兵力。每次換邊時，按下確認才會讓另一方行動。</p>'+
   sides.map(row).join('')+(live?'<p class="warning">開始新局會取代目前的自動存檔。</p>':'')+
   btn('new:watch',live?'確認開新局並觀戰':'開始觀戰','primary wide'),'watchSetup')
 }
@@ -59,7 +59,7 @@ function watchCaption(){
 }
 function handoffPanel(t){
  const a=S.ai,w=a.watch,p=a.side;
- const label=w.first==='setup'?'部署完成':w.first==='headline'&&t.type==='headline'?'頭條已選定':'行動結束';
+ const label=w.first==='draft'?'戰場已選定':w.first==='setup'?'部署完成':w.first==='headline'&&t.type==='headline'?'頭條已選定':'行動結束';
  const before=w.before,after=watchStats(),changes=[];
  if(after.vp!==before.vp)changes.push(faction(after.vp>before.vp?R:B)+' ＋'+Math.abs(after.vp-before.vp)+' VP');
  if(before.alert!==after.alert)changes.push('警戒 '+before.alert+' → '+after.alert);
@@ -68,7 +68,7 @@ function handoffPanel(t){
  const results=rows.length?actionGroups(rows).map(g=>{
   const battle=g.findLast(l=>l.battle)?.battle,lines=shortReport(g);
   const summary=battle?[lines[1],'支援 '+(battle.attack.support.map(v=>v.site+' '+v.dice).join('、')||'無'),'協防 '+(battle.defense.support.map(v=>v.site+' '+v.dice).join('、')||'無'),battle.effect]:
-   g.some(r=>r.deployment)?[lines[1]]:g.slice(1).filter(r=>['ops','coup','decision','mobil','unit','place','convert','loss','score','event','alert'].includes(r.kind)).map(r=>r.msg);
+   g.some(r=>r.deployment)?[lines[1]]:g.slice(1).filter(r=>['ops','coup','decision','mobil','unit','place','convert','loss','score','event','alert','layout'].includes(r.kind)).map(r=>r.msg);
   return [lines[0],...(summary.length?summary:lines.slice(1))].filter(Boolean).map(s=>'<div>'+s+'</div>').join('')
  }).join(''):'<div>'+faction(p)+' AI 已完成此步驟。</div>';
  const rolls=w.rolls.length?'<div class="rolls">'+w.rolls.map(([k,x])=>'<i class="ten '+k+'">'+x+'</i>').join('')+'</div>':'';
@@ -86,10 +86,10 @@ function handoffControl(){
 }
 function watchDesk(){
  const {cards,rivals}=S.ai.watch;
- const seat=p=>'<div class="seat '+p+(!S.winner&&S.ai.side===p?' active':'')+'">'+badge(p)+'<div><strong>'+faction(p)+' AI</strong><small>'+levels[rivals[p]]+'　手牌 '+S.hand[p].length+'</small></div></div>';
+ const seat=p=>'<div class="seat '+p+(!S.winner&&S.ai.side===p?' active':'')+'">'+badge(p)+'<div><strong>'+faction(p)+' AI</strong><small>'+levels[rivals[p]]+'　手牌 '+S.hand[p].length+'/'+handLimit()+'</small>'+(S.diplomat===p?'<small class="heldDip">另持外交牌</small>':'')+'</div></div>';
  const reveals=cards.length?cards.map(k=>btn('see:'+k,printed(k),'watchCard')).join(''):printed('00','watchBack');
- const caption=cards.length===2?'頭條揭曉':cards.length===1?'最近出牌':S.ar<0?'開局部署':'暗選頭條';
- const line=cards.length?cards.map(cardName).join('、'):S.ar<0?'紅方 7 點　藍方 6 點':'雙方選定後同時揭曉';
+ const caption=now()?.type==='draft'?'選定開局戰場':cards.length===2?'頭條揭曉':cards.length===1?'最近出牌':S.ar<0?'開局部署':'暗選頭條';
+ const line=now()?.type==='draft'?'已選 '+S.fields.length+'／4　'+S.fields.map(f=>name(f.i)).join('、'):cards.length?cards.map(cardName).join('、'):S.ar<0?'紅方 7 點　藍方 6 點':'雙方選定後同時揭曉';
  $('#hand').innerHTML='<div class="handbar"><h3>'+icon('eye')+'觀戰席</h3>'+speedButton()+btn('log',icon('log')+'紀錄','chip')+'<span class="spacer"></span>'+
   btn('deck','牌庫 '+S.deck.length+'　棄牌 '+S.discard.length+'　駐場 '+S.active.length,'chip deckInfo')+'</div>'+
   '<div class="watchDesk">'+seat(R)+'<div class="watchCenter"><div class="watchCards">'+reveals+'</div><div class="watchMeta"><small>'+caption+'</small><strong>'+line+'</strong></div></div>'+seat(B)+'</div>'

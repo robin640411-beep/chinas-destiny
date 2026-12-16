@@ -295,6 +295,22 @@ const CARDS = {
   "once": false,
   "stay": false
  },
+ "E37": {
+  "id": "E37",
+  "name": "黃金十年_粵漢通車",
+  "ops": 3,
+  "col": "B",
+  "once": true,
+  "stay": false
+ },
+ "E38": {
+  "id": "E38",
+  "name": "農村包圍城市",
+  "ops": 3,
+  "col": "R",
+  "once": true,
+  "stay": false
+ },
  "M01": {
   "id": "M01",
   "name": "盧溝橋事變",
@@ -597,6 +613,30 @@ const CARDS = {
   "ops": 1,
   "col": "W",
   "once": false,
+  "stay": false
+ },
+ "M39": {
+  "id": "M39",
+  "name": "日軍進駐上海租界",
+  "ops": 3,
+  "col": "Y",
+  "once": true,
+  "stay": false
+ },
+ "M40": {
+  "id": "M40",
+  "name": "浙贛會戰_毀城拆軌",
+  "ops": 2,
+  "col": "Y",
+  "once": true,
+  "stay": false
+ },
+ "M41": {
+  "id": "M41",
+  "name": "關東軍特別大演習",
+  "ops": 3,
+  "col": "Y",
+  "once": true,
   "stay": false
  },
  "L01": {
@@ -957,6 +997,30 @@ const CARDS = {
   "ops": 2,
   "col": "W",
   "once": false,
+  "stay": false
+ },
+ "L46": {
+  "id": "L46",
+  "name": "重點進攻與清剿",
+  "ops": 3,
+  "col": "B",
+  "once": true,
+  "stay": true
+ },
+ "L47": {
+  "id": "L47",
+  "name": "十大軍事原則",
+  "ops": 3,
+  "col": "R",
+  "once": true,
+  "stay": true
+ },
+ "L48": {
+  "id": "L48",
+  "name": "三人小組與軍調部",
+  "ops": 2,
+  "col": "W",
+  "once": true,
   "stay": false
  }
 };

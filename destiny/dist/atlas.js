@@ -11,14 +11,26 @@ const pt=([x,y])=>'left:'+x/world.w*100+'%;top:'+y/world.h*100+'%;';
 const bound=(v,l,r)=>Math.max(l,Math.min(r,v));
 const zoomMin=.75,zoomMax=5;
 let atlasZoom=1,cameraX=world.cx,cameraY=world.cy,sx=0,sy=0,firstLayout=true,focusZone=-1;
-const nodeText=i=>code(i)+' '+names[i-1]+(scoreStar(i)?' ★':'')+'　'+(control(i)?title[control(i)]+'控制':'無人控制');
+function fieldLabel(i){
+ if(i>39)return '';
+ const edit=fieldChange(i),choice=S.fields?.find(f=>f.i===i);
+ if(edit){
+  const action=edit.to?'將戰場移往'+name(edit.to):edit.from?'自'+name(edit.from)+'移入戰場':(edit.on?'建立':'移除')+'戰場';
+  return '第 '+(edit.turn??S.turn)+' 回合由'+faction(edit.p)+(edit.event?'透過 '+edit.event+' ':'')+action+(!edit.on&&scoreStar(i)?'，事件計分仍為戰場':'')
+ }
+ if(choice)return faction(choice.p)+'開局選定';
+ return star(i)?'起始固定戰場':scoreStar(i)?'事件計分戰場':'一般格'
+}
+const fieldDescription=i=>i<=39?'<p class="fieldNote">'+fieldLabel(i)+(protectedField(i,R)?' · L46 藍控保護':'')+(redTransferBonus(i)?' · L47 紅方攻擊 ＋1':'')+'</p>':'';
+const nodeText=i=>code(i)+' '+names[i-1]+(scoreStar(i)?' ★':'')+'　'+fieldLabel(i)+'　'+(control(i)?title[control(i)]+'控制':'無人控制');
 function node(i,eligible){
  const c=control(i),foreign=i>39,a=ally(i),active=eligible.has(i)&&!inspect,hit=scoreStar(i);
- const blocked=eligible.size&&!active&&!inspect,sel=cpuTurn()&&aiFocus===i||now()?.a?.includes?.(i)||now()?.i===i||now()?.used?.includes?.(i);
+ const blocked=eligible.size&&!active&&!inspect,sel=cpuTurn()&&aiFocus===i||now()?.a?.includes?.(i)||now()?.i===i||now()?.mode==='shiftField'&&now().from===i||now()?.used?.includes?.(i);
  const pos=coords[i-1];
+ const change=star(i)!==initialStar(i)?fieldChange(i):null,picked=S.fields?.some(f=>f.i===i);
  const marker=foreign?(i===40?'蘇':'美'):hit?'★':'';
  const desc=nodeText(i)+'　'+dice(i).map(d=>color[d.c]+d.n).join(' ');
- return '<button data-act="site:'+i+'" aria-label="'+desc+'" style="'+pt(pos)+'" class="node '+(foreign?'foreign ':'')+(hit?'star ':'')+(c||'neutral')+(active?' eligible':'')+(blocked?' blocked':'')+(sel?' selected':'')+'">'+
+ return '<button data-act="site:'+i+'" aria-label="'+desc+'" style="'+pt(pos)+'" class="node '+(foreign?'foreign ':'')+(hit?'star ':'')+(picked?'chosenField ':'')+(change?(change.on?'newField ':'offField '):'')+(c||'neutral')+(active?' eligible':'')+(blocked?' blocked':'')+(sel?' selected':'')+'">'+
   '<span class="pin">'+marker+'</span><span class="place">'+name(i)+(a?'<small class="partner x'+a+'">'+(a===40?'蘇':'美')+'</small>':'')+'</span>'+
   '<span class="stack">'+showDice(i)+'</span></button>'
 }
@@ -28,25 +40,32 @@ function graph(){
  const anchors=coords.map(([x,y],j)=>'<g><line class="leader" x1="'+x+'" y1="'+y+'" x2="'+x+'" y2="'+y+'"/><circle class="geo" data-geo="'+(j+1)+'" cx="'+x+'" cy="'+y+'" r="4.2"/></g>').join('');
  return '<svg class="lines" viewBox="0 0 1248 832" preserveAspectRatio="none" aria-hidden="true">'+base+front+anchors+'</svg>'
 }
+const regionScale=(z,sep)=>fieldCount(z)?thresholds[z].join(sep):'只計在場 '+thresholds[z][0];
 function regionPin(z){
- const a=stats(z),tag=zones[z]+'計分',v=thresholds[z],locked=pausedZone(z)&&!S.winner;
- const txt=tag+(locked?'，停火中':'')+'，在場 '+v[0]+'、支配 '+v[1]+'、全面控制 '+v[2]+'，藍 '+a.B.pts+'、紅 '+a.R.pts;
+ const a=stats(z),tag=zones[z]+'計分',v=thresholds[z],locked=pausedZone(z)&&!S.winner,empty=!fieldCount(z);
+ const txt=tag+(locked?'，停火中':'')+(empty?'，無戰場，只計在場 '+v[0]:'，在場 '+v[0]+'、支配 '+v[1]+'、全面控制 '+v[2])+'，藍 '+a.B.pts+'、紅 '+a.R.pts;
  return '<button class="regionScore" data-act="region:'+z+'" style="'+pt(scorePins[z])+'--zone:'+zoneColors[z]+'" aria-label="'+txt+'">'+
   '<span class="regionName">'+(locked?zones[z]+'<span class="scoreWord">計分</span><small class="truceFlag">停火</small>':tag)+'<i>›</i></span>'+
-  '<span class="regionBase">'+v.map((n,j)=>'<span><small>'+['在場','支配','全控'][j]+'</small><b>'+n+'</b></span>').join('')+'</span>'+
+  '<span class="regionBase">'+(empty?'<b>只計在場 '+v[0]+'</b>':v.map((n,j)=>'<span><small>'+['在場','支配','全控'][j]+'</small><b>'+n+'</b></span>').join(''))+'</span>'+
   '<span class="projected"><b>藍 '+a.B.pts+'</b><small>預估</small><b>紅 '+a.R.pts+'</b></span></button>'
 }
 function regionInfo(z){
  const a=stats(z),v=thresholds[z],d=a.R.pts-a.B.pts,fields=area(z).filter(scoreStar);
+ const count=fieldCount(z);
  const lead=d?faction(d>0?R:B)+' ＋'+Math.abs(d)+' VP':'平手，國運不變';
- const row=p=>'<tr><td>'+faction(p)+'</td><td>'+a[p].n+'</td><td>'+a[p].s+' / '+fields.length+'</td><td>'+a[p].label+'</td><td><b>'+a[p].pts+'</b></td></tr>';
+ const row=p=>'<tr><td>'+faction(p)+'</td><td>'+a[p].n+'</td><td>'+(fields.length?a[p].s+' / '+fields.length:'—')+'</td><td>'+a[p].label+'</td><td><b>'+a[p].pts+'</b></td></tr>';
  popup('<div class="eyebrow">'+icon('chart')+' 戰區計分試算</div><h2>'+zones[z]+'戰區</h2>'+
   (pausedZone(z)&&!S.winner?'<p class="warning">警戒 '+S.alert+'，本區停火。禁止主動會戰與政變，仍可增兵或執行事件。</p>':'')+
-  '<div class="baseValues">'+v.map((n,i)=>'<span>'+['在場','支配','全面控制'][i]+'<strong>'+n+'</strong></span>').join('')+'</div>'+
+  '<p class="fieldNote">實體戰場 '+count+' 格</p>'+
+  (S.round.fieldBlocks?.includes(z)?'<p class="warning">M40　本回合雙方皆不可在此區建立或移入戰場。</p>':'')+
+  (count?'':'<p class="warning">本區沒有戰場，只計在場。重新建立戰場後恢復一般計分。</p>')+
+  '<div class="baseValues">'+v.map((n,i)=>'<span>'+['在場','支配','全面控制'][i]+'<strong>'+(count||!i?n:'—')+'</strong></span>').join('')+'</div>'+
   '<table class="regionTable"><tr><th>陣營</th><th>控制</th><th>戰場</th><th>等級</th><th>得分</th></tr>'+row(B)+row(R)+'</table>'+
-  '<div class="zoneDiff">此刻計分　'+lead+'</div><p>有控制地點即在場。支配須控制更多地點與更多戰場，並至少控制一個一般地點。控制所有戰場且總地點數領先即全面控制。每控制一處戰場另加 1 分。</p>'+
-  (z===2?'<p class="warning">打出後期華東計分牌時，全面控制的一方立即獲勝。前期與終局仍按分數結算。</p>':'')+
-  '<div class="fieldList">'+fields.map(i=>btn('locate:'+i,'★ '+name(i),'sub '+(control(i)||''))).join('')+'</div>'+
+  '<div class="zoneDiff">此刻計分　'+lead+'</div>'+
+  (count?'<p>有控制地點即在場。支配須控制更多地點與更多戰場，並至少控制一個一般地點。控制所有戰場且總地點數領先即全面控制。每控制一處戰場另加 1 分。</p>':'<p>控制至少一地即得在場分。暫無戰場加分、支配、全面控制或華東直勝。</p>')+
+  (count&&z===2?'<p class="warning">打出後期華東計分牌時，全面控制的一方立即獲勝。前期與終局仍按分數結算。</p>':'')+
+  '<div class="fieldList">'+fields.map(i=>btn('locate:'+i,'★ '+name(i)+(!star(i)?' · 計分':!initialStar(i)?' ＋':S.fields?.some(f=>f.i===i)?' · 自選':''),'sub '+(control(i)||''))).join('')+'</div>'+
+  area(z).filter(i=>star(i)!==initialStar(i)).map(i=>'<p>'+name(i)+'　'+fieldLabel(i)+'</p>').join('')+
   btn('focus:'+z,icon('target')+'定位'+zones[z]+'戰區','primary wide')+btn('status','全國戰局總覽','sub wide'),'regionModal')
 }
 function mapView(){
@@ -99,7 +118,7 @@ function localScore(w,h){
  const locked=pausedZone(active)&&!S.winner;
  if(!el.hidden&&(el.dataset.zone!==String(active)||el.dataset.locked!==String(locked))){
   el.dataset.zone=active;el.dataset.locked=locked;
-  el.innerHTML=btn('region:'+active,'<b>'+zones[active]+(locked?'停火':'')+'</b><span>'+thresholds[active].join(' · ')+'</span>','regionChip',zones[active]+'計分'+(locked?'，停火中':''));
+  el.innerHTML=btn('region:'+active,'<b>'+zones[active]+(locked?'停火':'')+'</b><span>'+regionScale(active,' · ')+'</span>','regionChip',zones[active]+'計分'+(locked?'，停火中':''));
   el.style.setProperty('--zone',zoneColors[active])
  }
 }

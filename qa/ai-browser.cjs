@@ -13,6 +13,18 @@ const {chromium}=require('playwright'),assert=require('assert').strict,fs=requir
    await page.goto(url);
    return page
   }
+  async function draft(page,pair=false){
+   for(let k=0;k<(pair?4:2);k++){
+    await page.waitForFunction(()=>!cpuTurn()&&now().type==='draft');
+    const row=page.locator('.draftZone').first();
+    if(!await row.evaluate(d=>d.open))await row.locator('summary').click();
+    await row.locator('button').first().click();
+    await page.locator('#dialog .primary').click();
+    if(pair)await page.locator('[data-act="ready"]').click()
+   }
+   await page.waitForFunction(()=>!cpuTurn()&&now().type==='setup');
+   assert(await page.evaluate(()=>S.fields.length===4&&new Set(S.fields.map(f=>zone(f.i))).size===4))
+  }
   const page=await create();
   const click=(a,root='')=>page.locator(root+' [data-act="'+a+'"]').first().click();
   const capture=async(p,k)=>{await p.waitForTimeout(240);await p.screenshot({path:'qa/ai-'+k+'.png'})};
@@ -24,7 +36,7 @@ const {chromium}=require('playwright'),assert=require('assert').strict,fs=requir
   assert.equal(await page.evaluate(()=>JSON.stringify(S)),paused);
   await click('pace','dialog');await click('close','dialog');
   await page.reload();
-  await page.waitForFunction(()=>!cpuTurn());
+  await draft(page);
   assert(await page.evaluate(()=>S.ai.fast&&S.ai.level===2&&viewer===B&&now().type==='setup'&&now().n===6&&$('#curtain').hidden));
   await capture(page,'blue');
   await click('auto');await click('accept');
@@ -37,7 +49,7 @@ const {chromium}=require('playwright'),assert=require('assert').strict,fs=requir
   const data=JSON.parse(fs.readFileSync(await (await download).path(),'utf8'));
   assert.equal(data.ai.side,'R');
   await click('restart','dialog');await click('resume');assert(await page.evaluate(()=>S.ai.side===R&&!D.open));
-  await click('settings');await click('restart','dialog');await click('begin:pair');await click('new:pair','dialog');
+  await click('settings');await click('restart','dialog');await click('begin:pair');await click('new:pair','dialog');await draft(page,true);
   await click('auto');await click('accept');
   assert(await page.evaluate(()=>!S.ai&&!$('#curtain').hidden&&viewer===B));await click('ready');
   await click('settings');await click('import','dialog');await page.locator('input').setInputFiles({name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
@@ -47,7 +59,7 @@ const {chromium}=require('playwright'),assert=require('assert').strict,fs=requir
   const mobile=await create(true);
   const tap=a=>mobile.locator('[data-act="'+a+'"]').first().tap();
   await capture(mobile,'phone');await tap('side:R');await tap('level:0');await tap('begin:solo');
-  await tap('pace');await tap('auto');await tap('undo');await tap('auto');await tap('accept');
+  await tap('pace');await draft(mobile);await tap('auto');await tap('undo');await tap('auto');await tap('accept');
   await mobile.waitForFunction(()=>!cpuTurn()&&now()?.type==='headline');
   assert(await mobile.evaluate(()=>viewer===R&&S.ai.level===0&&S.ai.side===B&&$('#curtain').hidden));
   await capture(mobile,'phone-play');
@@ -86,7 +98,12 @@ const {chromium}=require('playwright'),assert=require('assert').strict,fs=requir
       modes[action.mode]=(modes[action.mode]||0)+1
      }else if(action.kind==='choose'){
       if(type==='setup')click('site:'+optionList[action.index].site,$('#map'));
-      else click('pick:'+action.index,$('#panel'))
+      else {
+       const source=type==='layout'&&t.mode==='shiftField'&&!t.from;
+       click('pick:'+action.index,$('#panel'));
+       if(source){if(D.open||!now().from)throw Error('轉移第一步應只選定移出地')}
+       else if(['layout','draft'].includes(type))click('pick:'+action.index+':yes',D)
+      }
      }else click(action.kind,$('#panel'))
     }
     if(!S.winner||viewer!==human||!document.querySelector('.victory'))throw Error('未到結局');

@@ -7,7 +7,7 @@ const validIntel=v=>!v||Number.isInteger(v.turn)&&Array.isArray(v.scores)&&v.sco
 const validAI=a=>!a||sides.includes(a.side)&&[0,1,2].includes(a.level)&&typeof a.fast==='boolean'
  &&Array.isArray(a.report)&&a.report.every(v=>typeof v==='string')
  &&validIntel(a.intel)&&validWatch(a.watch)&&(!a.watch||a.watch.rivals[a.side]===a.level);
-const difficulty=['判斷較寬鬆，適合熟悉規則。','兼顧戰區計分、卡牌效果與會戰勝算。','預判後續增兵，善用動員特權與停戰時機。'];
+const difficulty=['判斷較寬鬆，適合熟悉規則。','兼顧公開算牌、戰場佈局、受降轉折與會戰勝算。','具備跨回合長遠佈局：公開算牌、受降前瞻、潛伏拔釘、連環改星與留牌壓制。'];
 let botTimer,lobbySide=R,lobbyLevel=1,live=false,pausedAI=false,aiFocus=0;
 function openLobby(){
  clearTimeout(botTimer);close();
@@ -20,7 +20,7 @@ function openLobby(){
  '<div class="lobbyLabel">選擇你的陣營</div><div class="sideChoices" role="group" aria-label="選擇你的陣營">'+sides.map(factionButton).join('')+'</div>'+
  '<div class="levelBar"><b>AI 難度</b><div class="levelChoices" role="group" aria-label="AI 難度">'+levels.map((v,i)=>'<button data-act="level:'+i+'" aria-pressed="false">'+v+'</button>').join('')+'</div></div>'+
  '<p id="levelInfo" aria-live="polite"></p>'+'<div class="startModes">'+btn('begin:solo','開始 AI 對戰','primary startSolo')+btn('watchSetup',icon('eye')+'AI 對 AI 觀戰','sub startWatch')+btn('sim',icon('speed')+'快速模擬','sub startSim')+'</div>'+
- '<div class="lobbyLinks">'+btn('begin:pair','同機雙人')+btn('import','匯入存檔')+btn('rules','遊戲規則')+'</div>'+
+ '<div class="lobbyLinks">'+btn('begin:pair','同機雙人')+btn('import','匯入存檔')+btn('rules','遊戲規則')+btn('expansion','新增卡牌')+btn('changelog','更新說明')+'</div>'+
  (live?btn('resume',icon('undo')+' 返回本局','returnGame'):'')+'</div>';
  updateLobby();lobby.scrollTop=0
 }
@@ -95,7 +95,8 @@ function aiPanel(t){
  }else{
   let text=t.type==='setup'?'開局部署':actInfo[t.type]||'結算事件';
   h+='<h2>'+text+'<span class="thinking"><i></i><i></i><i></i></span></h2>';
-  if(t.type==='setup')h+='<p>剩餘 '+t.n+' 點　'+t.used.map(name).join('、')+'</p>';
+  if(t.type==='draft')h+=draftTrack();
+  else if(t.type==='setup')h+='<p>剩餘 '+t.n+' 點　'+t.used.map(name).join('、')+'</p>';
   else if(t.type==='headline')h+='<p>雙方選定後同時揭曉。</p>';
   else{
    if(S.last&&t.type!=='turn')h+=btn('see:'+S.last,icon('cards')+' '+cardName(S.last),'source');

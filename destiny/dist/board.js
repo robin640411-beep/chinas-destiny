@@ -11,7 +11,19 @@ const coords=[[871,43],[962,87],[998,190],[917,135],[885,171],[867,220],[808,208
  [419,461],[514,456],[564,455],[605,478],[515,513],[617,553],[567,585],[643,651],[525,661],[368,112],[1036,459]];
 const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i), land=range(1,39), all=range(1,41), dip=[40,41];
 const zone=i=>i<10?0:i<20?1:i<31?2:i<40?3:4, area=z=>land.filter(i=>zone(i)===z);
-const stars=[2,4,6,8,12,13,14,18,19,20,23,26,27,31,33,36,37], star=i=>stars.includes(i);
+// 印刷版的 17 格只用於舊存檔。開局選點決定底圖。戰略佈局逐回合累積，最新一次變更優先。
+const stars=[2,4,6,8,12,13,14,18,19,20,23,26,27,31,33,36,37];
+const anchors1927=[2,4,6,12,13,14,18,23,26,27,31,33,37],draftOrder=[R,B,R,B];
+const initialStar=i=>S.fields?anchors1927.includes(i)||S.fields.some(f=>f.i===i):stars.includes(i);
+// 戰略轉移為一筆變更，兩端同時生效。不得經過移除後、尚未建立的中間狀態。
+function fieldChange(i){
+ const touches=f=>f.i===i||f.from===i;
+ const last=S.round.layout?.findLast(touches)??S.pastLayouts?.findLast(touches);
+ return last&&last.from===i?{...last,i,on:false,to:last.i}:last
+}
+const star=i=>fieldChange(i)?.on??initialStar(i);
+const fieldCount=z=>area(z).filter(star).length;
+const layoutDelta=(z,f)=>(zone(f.i)===z?(f.on?1:-1):0)-(f.from&&zone(f.from)===z?1:0);
 const rail=i=>i<=39&&![1,3,10,15,17,19,22,24,28,30,36].includes(i);
 const projection={40:[1,2,11,19],41:[14,21,26,27,29,30]}, ally=i=>dip.find(k=>projection[k].includes(i));
 const edge=(i,j)=>[Math.min(i,j),Math.max(i,j)].join('-');

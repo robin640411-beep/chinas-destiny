@@ -2,10 +2,12 @@
 // 決策與執行分開。只讀自己的牌、公開局勢及規則引擎當下提供的選項。
 // 同一個局面內快取估值。推算不改動版圖、不抽牌、不預擲遊戲骰。
 const levels=['入門','標準','進階'];
+const railNear=Object.fromEntries(land.map(i=>[i,near[i].filter(j=>tracks.includes(edge(i,j)))]));
+const crossRail=new Set(land.filter(i=>rail(i)&&railNear[i].some(j=>zone(j)!==zone(i))));
 function decide(t=now(),level=S.ai?.level??1){
  const p=t.p,q=other(p),mine=S.hand[p],lead=p===R?S.vp:-S.vp;
  const hard=level===2,easy=level===0,noise=[2.65,.62,.12][level];
- const importance=[.22,.66,1][level],safeLead=leader()===p;
+ const importance=[.22,.66,1][level],horizon=[0,.45,1][level],safeLead=leader()===p;
  const memo=new Map();
  function cached(k,fn){if(!memo.has(k))memo.set(k,fn());return memo.get(k)}
  function best(list,score,jitter=noise){
@@ -21,9 +23,68 @@ function decide(t=now(),level=S.ai?.level??1){
  const boardStats=z=>cached('region'+z,()=>stats(z));
  const diff=z=>boardStats(z)[p].pts-boardStats(z)[q].pts;
  const seenScore=z=>hard&&S.ai?.side===p&&S.ai.intel?.turn===S.turn&&S.ai.intel.scores.some(k=>region(k)===z&&!S.out.includes(k)&&!S.discard.includes(k));
- const priority=z=>held.some(k=>region(k)===z)?1.45:seenScore(z)?1.3:S.turn===7?1.25:S.turn>=5?.8:.48;
+ // 僅依公開棄牌、移出牌、駐場牌與己方手牌推算未見計分牌風險，絕不讀取牌庫或對手手牌。
+ const publicPool=()=>cached('pool',()=>{
+  const eras=['E',...(S.turn>=3?['M']:[]),...(S.turn>=5?['L']:[])];
+  const cards=eras.flatMap(gameDeck);
+  const known=new Set([...mine,...S.discard,...S.out,...S.active,...(S.heads[p]?[S.heads[p]]:[]),...(privilege(p,4)&&S.heads[q]?[S.heads[q]]:[])]);
+  const unseen=new Set(cards.filter(k=>!known.has(k)));
+  const oppCards=Math.max(1,handLimit()-Math.max(0,S.ar-1)-(S.ar>0?1:0));
+  return {unseen,count:Math.max(1,unseen.size),oppCards}
+ });
+ const liveUnseen=id=>publicPool().unseen.has(id);
+ function oppHoldProb(ids){
+  if(!ids.length)return 0;
+  const {count,oppCards}=publicPool();
+  return ids.length>=count?.96:Math.min(.96,1-Math.pow(Math.max(0,1-ids.length/count),oppCards))
+ }
+ const priority=z=>cached('prio'+z,()=>{
+  const baseOld=held.some(k=>region(k)===z)?1.45:seenScore(z)?1.3:S.turn===7?1.25:S.turn>=5?.8:.48;
+  if(!horizon)return baseOld;
+  if(held.some(k=>region(k)===z))return 1.45+.15*horizon;
+  if(seenScore(z))return 1.38+.08*horizon;
+  const live=['E0'+(z+1),...(S.turn>=5?['L0'+(z+1)]:[])].filter(liveUnseen);
+  const prob=oppHoldProb(live);
+  let target;
+  if(S.turn===7)target=live.length?1.46:1.24;
+  else if(live.length){
+   const lateEast=z===2&&S.turn>=5&&liveUnseen('L03')?.18:0;
+   const floor=S.turn===6?.86:S.turn===5?.68:S.turn===2?.66:.54;
+   target=Math.max(floor,.56+.68*prob)+lateEast
+  }else target=S.turn===6?.74:S.turn===5?.52:S.turn===4?.52:S.turn===3?.36:.3;
+  return baseOld*(1-horizon)+target*horizon
+ });
  const who=i=>cached('who'+i,()=>control(i));
- const weight=i=>i>=40?1.4:1+(scoreStar(i)?.62:0)+near[i].length*.045+([19,26,38].includes(i)?.18:0);
+ const starAdj=Object.fromEntries(land.map(i=>[i,near[i].filter(scoreStar).length]));
+ const weight=i=>i>=40?1.4:1+(scoreStar(i)?.62:0)+near[i].length*.045+([19,26,38].includes(i)?.18:0)+
+  horizon*((crossRail.has(i)?.14:0)+(railNear[i]?.length>=3?.1:0)+(!rail(i)&&starAdj[i]>=2?.11:0));
+ // 第 3、4 回合預判第 4 回合末日本受降：東北撤黃骰，關內黃骰轉藍 1，台灣撤黃放藍。
+ function postSurrenderOwner(i,addC=null,remC=null,clearY=false){
+  const nR=Math.max(0,count(i,R)+(addC===R)-(remC===R));
+  const nY=clearY?0:Math.max(0,count(i,Y)+(addC===Y)-(remC===Y));
+  const nB=Math.max(0,count(i,B)+(addC===B)-(remC===B))+(i>=10&&i!==30?nY:0);
+  const nW=Math.max(0,count(i,W)+(addC===W)-(remC===W));
+  if(i===30)return (nB+1+(af('M17')?1:0))>Math.max(nR,nW)?B:nR>Math.max(nB+1+(af('M17')?1:0),nW)?R:null;
+  const hi=Math.max(nR,nB,nW);
+  if(!hi)return null;
+  const tops=[R,B,W].filter((c,ix)=>[nR,nB,nW][ix]===hi);
+  return tops.length===1&&tops[0]!==W?tops[0]:null
+ }
+ function surrenderDelta(i,addC=null,remC=null,clearY=false){
+  if(!horizon||era()!==1||i>39||i===30)return 0;
+  const sign=c=>c===p?1:c===q?-1:0;
+  const before=postSurrenderOwner(i),after=postSurrenderOwner(i,addC,remC,clearY);
+  if(before===after)return 0;
+  const w=horizon*(S.turn===4?.64+.36*(Math.max(0,S.ar)/maxAR()):.3);
+  return (sign(after)-sign(before))*w*(.68+(scoreStar(i)?.62:0)+(crossRail.has(i)?.2:0))
+ }
+ function severBonus(i,after){
+  if(!horizon||i>39||!rail(i)||who(i)===p||after!==p)return 0;
+  const activeLegs=railNear[i].filter(j=>!cut(edge(i,j)));
+  if(activeLegs.length<2)return 0;
+  const enemyRail=sum(activeLegs.filter(j=>!foe(j,q)).map(j=>power(j,q)));
+  return enemyRail>=3?horizon*Math.min(.72,enemyRail*.085+(crossRail.has(i)?.2:0)):0
+ }
  // 依某一地點的易手重新估算雙方在場、支配、全控和戰場數的淨變化。
  function swing(i,to){
   const from=who(i);
@@ -32,11 +93,11 @@ function decide(t=now(),level=S.ai?.level??1){
   if(i>=40)return (sign(to)-sign(from))*2.5;
   return cached('swing'+i+to,()=>{
    const z=zone(i),a=boardStats(z),starBefore=scoreStar(i);
-   const starAfter=star(i)||i===30&&af('L18')&&to===B&&who(41)!==R||i===38&&af('E17')&&to===R;
+   const starAfter=star(i)||((i===30&&af('L18')&&to===B&&who(41)!==R||i===38&&af('E17')&&to===R)&&fieldCount(z)>0);
    const total=cached('fields'+z,()=>area(z).filter(scoreStar).length)-Number(starBefore)+Number(starAfter);
    const n=c=>a[c].n+(to===c)-(from===c),s=c=>a[c].s+(to===c&&starAfter)-(from===c&&starBefore);
    const pts=c=>{
-    let b=other(c),r=!n(c)?0:n(c)>n(b)&&s(c)===total?3:n(c)>n(b)&&s(c)>s(b)&&n(c)>s(c)?2:1;
+    const b=other(c),r=regionRank(n(c),s(c),n(b),s(b),total);
     return s(c)+(thresholds[z][r-1]||0)
    };
    return (pts(p)-pts(q)-diff(z))*priority(z)*importance+(sign(to)-sign(from))*weight(i)*.58
@@ -47,28 +108,54 @@ function decide(t=now(),level=S.ai?.level??1){
   const max=Math.max(n(R),n(B),n(Y),n(W)),w=[R,B,Y,W].filter(c=>n(c)===max);
   return w.length===1&&w[0]!==W?w[0]:null
  }
+ function anchorLockBonus(i,targetC,removesAll=true){
+  if(!horizon||i>39||targetC!==q||!removesAll||count(i,q)!==1)return 0;
+  if(star(i)&&who(i)===p&&!protectedField(i,q)){
+   const eastLock=zone(i)===2&&S.turn>=5&&boardStats(2)[p].rank===3?1.65:0;
+   return horizon*(.68+.46*priority(zone(i))+eastLock)
+  }
+  return !star(i)&&who(i)===q?horizon*.24:0
+ }
  function valueAdd(i,c=p,n=1,newDie=false,uid){
   const d=!newDie&&(uid?dieAt(i,uid):of(i,c).find(x=>x.n<6));
   const more=!d||d.n+n>6&&room(i),after=more?changed(i,c):who(i);
-  let v=swing(i,after),self=c===p;
+  let v=swing(i,after)+(more?surrenderDelta(i,c)+severBonus(i,after):0),self=c===p;
   if(!self){
    const threatens=has(i,q)?1.25:has(i,p)?-1.5:0;
    return v+(c===q?-1:threatens*weight(i))+(c===W&&p===B&&has(i,B)?.7:0)
   }
   let plus=.47*n+(more?.35:0);
   if(i>39)return v+plus+(has(i,q)?.88:.1);
-  const hostile=has(i,q),tension=near[i].filter(j=>has(j,q)).length;
+  const hostile=has(i,q),tension=near[i].filter(j=>has(j,q)||era()===1&&has(j,Y)).length;
   plus+=weight(i)*(.23+(hostile?.36:0)+Math.min(3,tension)*.09);
   if(!has(i,p)&&!near[i].some(j=>has(j,p)))plus+=.34;
-  if(hard||!easy&&!safeLead){
-   // 鄰接和鐵路支援取決於點數，顆數則決定控制。
+  if(horizon){
+   // 顆數決定控制，點數只用於前線會戰與鐵路機動預備隊，避免在後方已控格空堆點數。
+   if(!more&&has(i,p)&&who(i)===p&&!peace(i)){
+    const front=hostile||tension>0;
+    if(front)plus+=Math.min(.42,tension*.16)+(rail(i)&&crossRail.has(i)&&power(i,p)<4?.22:0);
+    else plus-=.18*horizon
+   }
+   if(!safeLead&&S.alert<=3&&star(i)&&hostile&&who(i)!==p)plus-=1.2;
+   // 戰略佈局潛伏佈子：在未受保護的敵控戰場植入第一顆己骰，取得後續撤星或轉移權。
+   if(!has(i,p)&&star(i)&&who(i)===q&&!protectedField(i,p)){
+    const hasOps=mine.some(k=>!scoring(k)&&effective(p,k)>=2)||S.diplomat===p&&S.ready;
+    const eastBreak=zone(i)===2&&S.turn>=5&&boardStats(2)[q].rank===3?1.45:0;
+    plus+=horizon*((hasOps?.48:.22)*priority(zone(i))+eastBreak)
+   }
+   // 在缺乏安全落點的重要戰區建立第一個純淨一般格基地，供後續立星或移入戰場。
+   if(!has(i,p)&&!star(i)&&!hostile&&!blockedField(i)&&after===p){
+    const hasPad=cached('pad'+zone(i),()=>area(zone(i)).some(k=>!star(k)&&who(k)===p&&!has(k,q)));
+    if(!hasPad)plus+=horizon*(.28+(!rail(i)?.14:0))*priority(zone(i))
+   }
+  }else if(!easy&&!safeLead){
    if(has(i,p)&&who(i)===p&&!peace(i))plus+=Math.min(1,tension*.42)+(rail(i)&&power(i,p)<5?.47:0);
    if(!safeLead&&S.alert<=3&&star(i)&&hostile&&who(i)!==p)plus-=1.2;
   }
   if(more&&who(i)===p)plus+=hostile?.94:.35;
   if(d&&d.n+n===6&&room(i))plus+=.36;
   if(i===38&&af('E17')||i===19&&af('M27')||i===26&&af('L34'))plus+=.42;
-  if(after!==p&&hostile&&power(i,p)+n<power(i,q))plus-=.24;
+  if(after!==p&&hostile&&power(i,p)+n<power(i,q)&&!(horizon&&!has(i,p)&&star(i)&&!protectedField(i,p)))plus-=.24;
   if(held.some(id=>region(id)===zone(i)))plus+=importance*.4;
   return v+plus
  }
@@ -77,21 +164,51 @@ function decide(t=now(),level=S.ai?.level??1){
   let v=valueAdd(i,c,j.n||1,j.newDie,j.uid);
   if(u.type==='place'){
    const cost=placeCost(i,p,u.diplomatic)-(u.bonus.includes(ally(i))?1:0);
-   v/=Math.max(1,cost);if(!cost)v+=1.2;
-   // 留意下一點能接上的鐵路、戰場與計分區，或 6 點後新增第二顆骰。
-   if(hard&&u.n>cost&&c===p){
-    if(!has(i,p)&&i<=39){
-     const opportunities=near[i].filter(k=>!link(k,p)&&canAdd(k,p)&&placeCost(k,p)<=u.n-cost);
-     v+=.38*Math.max(0,...opportunities.map(k=>valueAdd(k)/placeCost(k,p)))
+   const unitCost=Math.max(1,cost);
+   v/=unitCost;if(!cost)v+=1.2;
+   // 多點協同推算：橋接下一格、湊滿 6 點溢位奪控，以及同一張牌連搶兩格跨越支配／全控門檻。
+   if(horizon&&u.n>unitCost&&c===p&&i<=39){
+    const rem=u.n-unitCost;
+    if(!has(i,p)){
+     const opportunities=near[i].filter(k=>!link(k,p)&&canAdd(k,p)&&placeCost(k,p)<=rem);
+     v+=.38*horizon*Math.max(0,...opportunities.map(k=>valueAdd(k)/placeCost(k,p)))
     }
-    if(room(i)&&of(i,p).some(d=>d.n===5)&&count(i,p)===1)v+=Math.max(0,swing(i,changed(i,p)))*.68
+    const grow=of(i,p).find(x=>x.n<6);
+    if(room(i)&&grow&&changed(i,p)!==who(i)){
+     const need=7-grow.n;
+     if(need>=2&&need*unitCost<=u.n)
+      v+=horizon*Math.max(0,swing(i,changed(i,p))+severBonus(i,changed(i,p)))/need*.86
+    }
+    const from=who(i),after=(!grow||grow.n+1>6&&room(i))?changed(i,p):from;
+    if(after!==from&&rem>=1){
+     const z=zone(i),a=boardStats(z);
+     const nP1=a[p].n+(after===p)-(from===p),nQ1=a[q].n-(from===q);
+     if(nP1===nQ1||nP1+1===nQ1){
+      const second=area(z).some(k=>k!==i&&!has(k,p)&&!has(k,q)&&!has(k,Y)&&canPlace({...u,n:rem},k));
+      if(second){
+       const total=cached('fields'+z,()=>area(z).filter(scoreStar).length);
+       const rP1=regionRank(nP1,a[p].s,nQ1,a[q].s,total),rQ1=regionRank(nQ1,a[q].s,nP1,a[p].s,total);
+       const rP2=regionRank(nP1+1,a[p].s,nQ1,a[q].s,total),rQ2=regionRank(nQ1,a[q].s,nP1+1,a[p].s,total);
+       const jump=((thresholds[z][rP2-1]||0)-(thresholds[z][rP1-1]||0))-((thresholds[z][rQ2-1]||0)-(thresholds[z][rQ1-1]||0));
+       if(jump>0){
+        const l03=(z===2&&S.turn>=5&&(rP2===3&&held.includes('L03')||rQ1===3&&rQ2<3))?4.5:0;
+        v+=horizon*(.5*jump*priority(z)*importance+l03)/unitCost
+       }
+      }
+     }
+    }
    }
   }
   if(u.type==='setup'){
    if(p===R&&[19,38].includes(i)&&power(i,p)<2)v+=1.05;
    if(p===B&&[26,37,27].includes(i)&&who(i)!==p)v+=1.18;
+   if(horizon&&S.fields?.some(f=>f.i===i)&&who(i)!==p&&!has(i,q)&&!has(i,Y))v+=1.22*horizon;
+   if(horizon&&p===B&&[26,27,37].includes(i)&&who(i)===null&&has(i,B)&&room(i)){
+    const d=of(i,B)[0];if(d&&7-d.n<=u.n)v+=1.28*horizon
+   }
    if(i===26&&p===R&&who(i)===B)v+=.46;
-   if(rail(i)&&p===R&&i!==38&&!scoreStar(i))v-=.25
+   if(rail(i)&&p===R&&i!==38&&!scoreStar(i))v-=.25;
+   if(S.fields&&!star(i)&&!has(i,p)&&!has(i,q)&&!has(i,Y))v+=importance*(held.some(k=>region(k)===zone(i))?.78:.24)
   }
   if(c===p&&pool(c)===0&&(j.newDie||!has(i,p)))v-=1.25;
   return v
@@ -99,7 +216,9 @@ function decide(t=now(),level=S.ai?.level??1){
  function harm(i,d,n=1){
   if(!d)return -10;
   let sign=d.c===p?-1:d.c===q?1:d.c===W&&p===B&&has(i,B)?-.32:.22;
-  return sign*(Math.min(d.n,n)*.68+.15*weight(i))+(d.n<=n?swing(i,changed(i,null,d.c))+sign*.48*weight(i):0)
+  const killed=d.n<=n;
+  return sign*(Math.min(d.n,n)*.68+.15*weight(i))+
+   (killed?swing(i,changed(i,null,d.c))+surrenderDelta(i,null,d.c)+anchorLockBonus(i,d.c,true)+sign*.48*weight(i):0)
  }
  function risk(i){
   if(!star(i))return 0;
@@ -111,7 +230,8 @@ function decide(t=now(),level=S.ai?.level??1){
   let margin=a.n+ops-b.n+(p===R&&b.c===Y&&af('M25')?1:0)-(i===30&&p===R&&af('L11')?2:0)-(b.c===R&&af('E18')?2:0);
   let chance=0;
   for(let x=0;x<10;x++)chance+=Math.max(0,Math.min(10,x+margin))/100;
-  const gain=swing(i,changed(i,p,b.c))+b.n*(b.c===q?1.47:.88)+.55-(i<40&&af('M31')&&b.c===q?1.75:0);
+  const gain=swing(i,changed(i,p,b.c))+surrenderDelta(i,p,b.c)+anchorLockBonus(i,b.c,true)+
+   b.n*(b.c===q?1.47:.88)+.55-(i<40&&af('M31')&&b.c===q?1.75:0);
   return risk(i)+chance*gain+(safe?0:(1-chance)*harm(i,a,6))+.25
  }
  // 支援只新增不撤回。每一步以同一組合法性檢查和戰力修正比較。
@@ -123,7 +243,7 @@ function decide(t=now(),level=S.ai?.level??1){
    let g=forceData(v),delta=g.A+g.mod-f.A-f.mod;
    if(delta>high){choice=v;high=delta}
   };
-  for(let j of baseSupport(u,u.i)){
+  for(let j of cached('bsup:'+u.p+':'+u.i+':'+(u.local?1:0)+':'+u.id,()=>baseSupport(u,u.i))){
    if(u.a.includes(j)||u.origin===j)continue;
    let a=[...u.a,j];if(supportOK(u,u.i,a))tryAdd({...u,a})
   }
@@ -132,32 +252,40 @@ function decide(t=now(),level=S.ai?.level??1){
  }
  function fightValue(u){
   const {i,vs,id}=u;
-  let k=0,v;
-  while(k++<42&&(v=reinforce(u)))u=v;
-  const f=forceData(u);
-  if(!f.A)return -100;
-  const captures=f.def.reduce((n,d)=>n+d.n,0);
-  const convertV=vs===q?1.38:.83,field=weight(i);
-  const full=1.55+captures*convertV+Math.max(0,swing(i,u.id==='M37'?null:p));
-  const meritV=2.48+(!safeLead&&S.merit[p]===0?1.15:0)+(id==='M15'?1.5:id==='L33'?3:0);
-  const outcomes=[-2.4-power(i,p)*1.3,-2.25,-.34,meritV+.92*field,meritV+full];
-  // d10 是 0..9，逐一算出各種比值的結果，不接觸實際擲骰。
-  // 警戒 2 時本回合若無戰功，就會立即和平。一般格取得戰功和警戒升級都能避免休兵終局。
-  const quiet=S.merit.R===0&&S.merit.B===0;
-  const edge=S.alert===2&&quiet;
-  const reopen=(safeLead?-1:1)*importance*(S.alert===2?2.6:1.15);
-  let value=0;
-  for(let x=0;x<10;x++)for(let y=0;y<10;y++){
-   const a=Math.max(0,f.A+f.mod+x),d=f.D+y;
-   const {res,raises}=battleResult(i,a,d);
-   const earns=res>0||res<0&&vs===q;
-   let v=outcomes[res+2];
-   if(raises&&S.alert<5)v+=reopen;
-   if(edge&&(raises||earns))v+=(safeLead?-1:1)*importance*(S.ar>=maxAR()?5:1.5);
-   value+=v/100
-  }
-  if(vs===q)value-=(af('L36')?3.8:0)+(af('M31')?1.75:0);
-  return value
+  return cached('fv:'+i+':'+vs+':'+u.limit+':'+id+':'+(u.origin||0)+':'+(u.mod||0)+':'+(u.local?1:0)+':'+(u.allNear?1:0),()=>{
+   let cur=u,k=0,v;
+   while(k++<42&&(v=reinforce(cur)))cur=v;
+   const f=forceData(cur);
+   if(!f.A)return -100;
+   const captures=f.def.reduce((n,d)=>n+d.n,0);
+   const convertV=vs===q?1.38:.83,field=weight(i),toSide=id==='M37'?null:p;
+   const surr3=surrenderDelta(i,toSide,vs,true),lock3=anchorLockBonus(i,vs,count(i,vs)<=f.def.length);
+   const full=1.55+captures*convertV+Math.max(0,swing(i,toSide))+surr3+lock3;
+   const meritCap=horizon&&S.merit[p]>=5;
+   const meritV=(meritCap?.25:2.48+(!safeLead&&S.merit[p]===0?1.15:0))+(id==='M15'?1.5:id==='L33'?3:0);
+   const wipe2=captures<=2?.6*(surrenderDelta(i,null,vs,true)+anchorLockBonus(i,vs,count(i,vs)===1)):0;
+   const outcomes=[-2.4-power(i,p)*1.3,-2.25,-.34,meritV+.92*field+wipe2,meritV+full];
+   // d10 是 0..9，逐一算出各種比值的結果，不接觸實際擲骰。
+   // 警戒 2 時本回合若無戰功，就會立即和平。領先方應以靜制動守住停戰，落後方則須全力破局。
+   const quiet=S.merit.R===0&&S.merit.B===0;
+   const edge=S.alert===2&&quiet,arLeft=maxAR()-Math.max(0,S.ar);
+   const reopen=(safeLead?-1:1)*importance*(S.alert===2?2.6:1.15);
+   const edgeSwing=!horizon?(safeLead?-1:1)*importance*(S.ar>=maxAR()?5:1.5):
+    safeLead?-horizon*(arLeft===0?15:arLeft<=2?8.5:lead>=4?4.5:2.4):
+    importance*(arLeft===0?24:arLeft===1?10:arLeft===2?4.8:2.2);
+   let value=0;
+   for(let x=0;x<10;x++)for(let y=0;y<10;y++){
+    const a=Math.max(0,f.A+f.mod+x),d=f.D+y;
+    const {res,raises}=battleResult(i,a,d);
+    const earns=res>0||res<0&&vs===q;
+    let sc=outcomes[res+2];
+    if(raises&&S.alert<5)sc+=reopen;
+    if(edge&&(raises||earns))sc+=edgeSwing;
+    value+=sc/100
+   }
+   if(vs===q)value-=(af('L36')?3.8:0)+(af('M31')?1.75:0);
+   return value
+  })
  }
  function missionValue(u){return Math.max(-20,...options(u).map(o=>o.site?u.type==='battle'?fightValue(o.steps[0]):coupValue(o.steps[0].list[0].steps[0]):0))}
  // 已知的直接得分可在國運到達 20 時搶先結束對局。
@@ -192,6 +320,7 @@ function decide(t=now(),level=S.ai?.level??1){
    return 1.05+d*(d>0?1.56:1.04)+(left<=due.length+1?3.6:left<=3?1.3:0)+(head?.5:0)
   }
   if(!canEvent(p,id))return 0;
+  if(isExpansion(id))return expansionValue(id);
   let c=CARDS[id].col;
   if(c===Y){
    const loss={E23:.5,E24:has(20,p)?2:.65,E25:ownAt(p,NE).length*.78,E26:p===B?2.3:.4,E27:p===B?2.4:.65,E28:1.05,
@@ -254,12 +383,12 @@ function decide(t=now(),level=S.ai?.level??1){
    case 'L12':case 'L30':v=5.35;break;
    case 'L13':case 'L16':case 'L19':v=4.6;break;
    case 'L17':v=af('L36')?1.15:5;break;
-   case 'L18':v=4.45;break;
+   case 'L18':v=fieldCount(2)?4.45:1.3;break;
    case 'L20':v=arLeft?4.65:1;break;
    case 'L21':v=3;break;
    case 'L22':v=has(40,R)?6.35:0;break;
    case 'L23':v=Math.min(3.25,controlled(B,cities).length*1.65);break;
-   case 'L24':v=has(22,R)?6.88:0;break;
+   case 'L24':v=(has(22,R)?6.88:0)+(af('L46')?1+controlled(B).filter(i=>star(i)&&has(i,R)).length*1.6:0);break;
    case 'L25':v=3.4;break;
    case 'L28':v=2+arLeft*.5;break;
    case 'L31':v=who(12)===R&&who(14)===R?5.3:3.65;break;
@@ -271,47 +400,222 @@ function decide(t=now(),level=S.ai?.level??1){
    case 'L39':v=a===R?4.6:2;break;
    case 'L40':v=Math.max(0,...S.discard.filter(k=>k!=='L40'&&!scoring(k)).map(k=>eventValue(k)));break;
    case 'L42':v=a===B?3.48:who(26)===R||S.vp>0?4.95:0;break;
-   case 'L44':v=arLeft?2.7:.95;break
+   case 'L44':v=arLeft?2.7:.95;break;
   }
   return a===p?v:-v
+ }
+ // 只依公開版圖、自己的計分牌與已合法取得的情報評估戰場。
+ function fieldValue(i,mode,from){
+  return cached('field:'+mode+':'+i+':'+(from||0),()=>{
+   const opening=mode==='draft',on=mode!=='revoke',z=zone(i),before=boardStats(z);
+   const after=stats(z,{i,on,from}),delta=after[p].pts-after[q].pts-diff(z);
+   const own=who(i)===p,enemy=who(i)===q;
+   const access=c=>near[i].filter(j=>has(j,c)).length;
+   if(opening){
+    const rivals=area(z).filter(k=>!star(k)&&who(k)===q).length;
+    let deploy=0;
+    if(horizon){
+     if(p===R){
+      if(i===38&&mine.includes('E17')&&!star(36))deploy-=1.8;
+      else if(i===36&&mine.includes('E17'))deploy+=1.1;
+      if(!rail(i)&&i!==30&&!has(i,B)&&!has(i,Y))deploy+=.62+.16*starAdj[i];
+      else if(rail(i)&&!has(i,R)&&i!==38)deploy-=.4
+     }else{
+      if(i>=20&&i!==30&&link(i,B)&&!has(i,R))deploy+=.56;
+      else if(i<20)deploy+=rail(i)&&who(i)!==Y?.48:!rail(i)?-.44:0
+     }
+    }
+    return delta*(.68+priority(z))+(own?2.5:enemy?-3:0)+
+     .28*(power(i,p)-power(i,q))+.36*(access(p)-access(q))+
+     (has(i,p)?.52:0)+(rail(i)?.16:0)+(hard?Math.min(2,rivals)*.45:0)+priority(z)+deploy*horizon
+   }
+   const canScore=held.some(k=>region(k)===z)&&(S.ar<maxAR()||S.ar!==9&&(S.round.extra[p]||privilege(p,8)));
+   const likely=canScore||seenScore(z)||S.turn===7;
+   // 佈局跨回合延續。考慮下次計分、對手能否立即改回、雙步連環撤星／立星，以及最後一格的有無。
+   const countBefore=cached('physical'+z,()=>fieldCount(z));
+   const canReverse=has(i,q)&&!S.round.stuck[q]&&!protectedField(i,q);
+   const future=Math.min(3,7-S.turn)*importance*(canReverse?.13:.33);
+   const threatWeight=likely?1.9:.36+.46*horizon*Math.max(0,priority(z)-.45);
+   let v=delta*(threatWeight+future)+(on?(own?.8:enemy?-1.1:0):(enemy?.85:own?-.65:0));
+   if(horizon&&on&&canReverse&&!(S.alert===2&&safeLead))v-=.58*horizon;
+   if(S.turn<7){
+    if(on&&own&&!has(i,q))v+=importance*(.5+.12*Math.min(3,access(p)));
+    if(!from&&((!on&&countBefore===1)||(on&&!countBefore))){
+     const majority=before[p].n-before[q].n;
+     // 無戰場時，地點多的一方只需在己控格重建一星，就可能重獲全控。
+     if(!on&&majority<0&&!S.round.stuck[q])v-=importance*(z===2&&S.turn>=5?5:1.5);
+     if(on&&majority>0&&own&&after[p].rank===3)v+=importance*2
+    }
+   }
+   // 無星數回合增減上限下，若對手全控最後兩顆星而我方兩處皆有潛伏骰且手牌足夠，可兩步連撤至零戰場破全控。
+   if(hard&&!on&&countBefore===2&&after[q].rank===3){
+    const otherStar=area(z).find(k=>k!==i&&star(k));
+    const twoCards=mine.filter(k=>!scoring(k)&&effective(p,k)>=2).length>=2;
+    if(otherStar&&has(otherStar,p)&&!protectedField(otherStar,p)&&twoCards){
+     const zero=stats(z,{physical:()=>false});
+     const step2=(zero[p].pts-zero[q].pts)-(after[p].pts-after[q].pts);
+     const eastSave=z===2&&S.turn>=5&&(liveUnseen('L03')||seenScore(2))?7.2:0;
+     v+=horizon*(step2*(likely?.92:.48)+eastSave)
+    }
+   }
+   if(z===2&&S.turn>=5&&S.hand[p].includes('L03')&&canScore){
+    if(after[p].rank===3&&before[p].rank!==3)v+=16;
+    if(before[p].rank===3&&after[p].rank!==3)v-=20;
+    if(before[q].rank===3&&after[q].rank!==3)v+=14
+   }
+   if(z===2&&S.turn>=5&&after[q].rank===3&&before[q].rank!==3)v-=9;
+   if(!peace(i)&&S.alert<=3){
+    const danger=c=>cached('coup-fields'+c,()=>unique(coupPairs(coup(c,land,4)).map(x=>x.i)));
+    const exposed=danger(q).includes(i),ours=danger(p).includes(i);
+    const nextTurn=S.ar<maxAR()||S.ar!==9&&(S.round.extra[p]||privilege(p,8));
+    if(from&&danger(q).includes(from)&&!safeLead&&!exposed){
+     v+=S.alert===2&&danger(q).filter(star).length===1?(easy?6:70):2
+    }
+    if(!safeLead&&exposed){
+     if(on)v-=S.alert===2?45:4;
+     else if(S.alert===2)v+=danger(q).filter(star).length===1?(easy?6:70):1.4;
+     else v+=hard?3.3:1.5
+    }
+    if(safeLead&&ours&&nextTurn)v+=(on?1:-1)*(S.alert===2?(canReverse?9.5:16):1.4)
+   }
+   return v
+  })
+ }
+ // 同區直接比較整次轉移的前後局面，跨區則同時計入兩區收益與政變風險。
+ function shiftValue(from,to){
+  if(to===undefined)return cached('source:'+from,()=>Math.max(-100,...layoutSites(p,'shiftField',4,from).map(i=>shiftValue(from,i))));
+  if(zone(from)===zone(to)){
+   const offset=who(from)===q?.85:who(from)===p?-.8:0;
+   return fieldValue(to,'shiftField',from)+offset
+  }
+  let combined=fieldValue(from,'revoke')+fieldValue(to,'establish');
+  if(!safeLead&&S.alert===2&&!peace(to)&&has(to,q)&&!peace(from)&&has(from,q))combined=Math.min(combined,-30);
+  return combined
  }
  function actionValue(mode,n,id){
   return cached('act'+mode+n+(id==='C00'),()=>{
    switch(mode){
+    case 'shiftField':{
+     const sources=layoutSites(p,mode,n);
+     return Math.max(-100,...sources.map(i=>shiftValue(i)))-.32*(n-layoutCost(mode,p))-.4+(p===R&&af('L47')?.45:0)
+    }
+    case 'establish':case 'revoke':{
+     const sites=layoutSites(p,mode,n);
+     return Math.max(-100,...sites.map(i=>fieldValue(i,mode)))-.32*(n-fieldCost[mode])
+    }
     case 'battle':return missionValue(battle(p,land,n,id==='C00'?id:''))*1.12;
     case 'coup':case 'dcoup':return missionValue(coup(p,mode==='coup'?land:dip,n));
     case 'mobil':{
      let g=S.mob[p]+1,m=mobil[g],pts=m[S.mob[q]<g?2:3]??0;
-     return (10-m[1])/10*(pts*1.9+[0,1.35,3.62,1.05,2.7,.9,1.46,.55,2.55][g])+.55
+     let priv=[0,1.35,3.62,1.05,2.7,.9,1.46,.55,2.55][g];
+     if(horizon&&g%2===0){
+      const tScale=g===8?1.15:Math.max(.28,Math.min(1.22,(8-S.turn)/4.5));
+      priv*=tScale*(S.mob[q]<g?1.08:.78)
+     }
+     return (10-m[1])/10*(pts*1.9+priv)+.55
     }
     case 'place':case 'dplace':{
      let u=T('place',p,{n:id==='C00'?4:n,diplomatic:mode==='dplace',bonus:id==='C00'&&mode==='place'?controlled(p,dip):[],id});
-     let a=options(u).filter(o=>o.site).map(o=>placement(o.site,o.steps[0],u));
-     if(!a.length)return -1;
-     return .7*(u.n+u.bonus.length)+Math.min(4,Math.max(...a))*.56+(S.turn===7?.46:0)
+     let raw=options(u).filter(o=>o.site);
+     if(!raw.length)return -1;
+     const budget=u.n+u.bonus.length;
+     let scored=raw.map(o=>({z:zone(o.site),v:placement(o.site,o.steps[0],u)})).sort((x,y)=>y.v-x.v);
+     if(!horizon)return .7*budget+Math.min(4,scored[0].v)*.56+(S.turn===7?.46:0);
+     // 避免同一戰區多個候選格重複計算同一次「未在場→在場／支配」門檻跳躍。
+     const urgentPlace=held.some(k=>region(k)===scored[0].z)||seenScore(scored[0].z)||S.turn>=6||scored[0].z===2&&S.turn>=5;
+     const peak=Math.min(4.2,scored[0].v)+(urgentPlace?Math.min(4.5,Math.max(0,scored[0].v-4.2)*.38*horizon):0);
+     return .68*budget+peak*.56+(S.turn===7?.46:0)
     }
     default:return -2
    }
   })
  }
+ function scoreSetupPotential(id,a){
+  const z=region(id),st=boardStats(z),d=diff(z);
+  const maxOp=Math.max(0,...a.filter(k=>k!==id&&!scoring(k)).map(k=>effective(p,k)));
+  if(!maxOp)return 0;
+  let bestGain=0;
+  if(maxOp>=3){
+   for(const i of layoutSites(p,'establish',maxOp))if(zone(i)===z){
+    const s2=stats(z,{i,on:true});
+    bestGain=Math.max(bestGain,(s2[p].pts-s2[q].pts-d)+(id==='L03'&&s2[p].rank===3&&st[p].rank<3?18:0))
+   }
+  }
+  if(maxOp>=2){
+   for(const i of layoutSites(p,'revoke',maxOp))if(zone(i)===z){
+    const s2=stats(z,{i,on:false});
+    bestGain=Math.max(bestGain,s2[p].pts-s2[q].pts-d)
+   }
+  }
+  const sCost=layoutCost('shiftField',p);
+  if(maxOp>=sCost){
+   for(const fr of layoutSites(p,'shiftField',maxOp)){
+    for(const to of layoutSites(p,'shiftField',maxOp,fr))if(zone(fr)===z||zone(to)===z){
+     const s2=stats(z,{i:zone(to)===z?to:undefined,on:zone(to)===z,from:zone(fr)===z?fr:undefined});
+     bestGain=Math.max(bestGain,(s2[p].pts-s2[q].pts-d)+(id==='L03'&&s2[p].rank===3&&st[p].rank<3?18:0))
+    }
+   }
+  }
+  for(const i of area(z)){
+   if(who(i)!==p&&canAdd(i,p)&&link(i,p)&&placeCost(i,p)<=maxOp&&(!has(i,q)&&!has(i,Y)||count(i,p)>count(i,q))){
+    const rawSwing=swing(i,p)/Math.max(.2,priority(z)*importance);
+    if(rawSwing>=3.5)bestGain=Math.max(bestGain,rawSwing)
+   }
+  }
+  return bestGain
+ }
  function plan(){
   const head=t.type==='headline',a=legalHand(t);
   let left=S.ar===9?1:maxAR()-Math.max(0,S.ar)+1;
   let urgent=due.length>=left&&a.some(k=>due.includes(k));
+  const trapRisk=horizon&&!head&&due.length>0&&left===due.length+1&&
+   (S.turn>=3&&(liveUnseen(p===R?'M19':'M29')||p===B&&liveUnseen('M22'))||
+    a.some(k=>['E16','E33','M24','M33','L28'].includes(k)));
+  const mobLeft=(privilege(p,2)?2:1)-(S.round.tries?.[p]||0);
+  const toxicCards=hard&&!head?a.filter(k=>k!=='C00'&&CARDS[k].col===q&&mustEvent(p,k)&&S.force[p]!==k&&eventValue(k,false)<-2.1):[];
+  const mobToxic=toxicCards.filter(k=>canMobil(p,effective(p,k)));
+  const cleanHigh=hard&&!head?a.filter(k=>k!=='C00'&&!scoring(k)&&CARDS[k].col!==q&&effective(p,k)>=3):[];
+  const safeCount=hard&&!head?a.filter(k=>k!=='C00'&&!scoring(k)&&!(CARDS[k].col===q&&mustEvent(p,k)&&eventValue(k,false)<-2.8)).length:0;
   const actions=[];
   for(const id of a){
    let n=effective(p,id),event=eventValue(id,head),c=CARDS[id].col,forced=mustEvent(p,id)&&S.force[p]!==id&&!S.round.stuck[p];
    const modes=head?['event']:legalModes(p,id);
    for(let mode of modes){
+    if(!head&&mode==='event'&&isExpansion(id)&&event<=0&&modes.some(m=>m!=='event'&&m!=='pass'))continue;
     let v=mode==='event'?event:actionValue(mode,mode.startsWith('d')?4:n,id);
     if(mode!=='event'){
-     if(v<500&&forced&&(mode!=='mobil'||c===Y))v+=event*(easy?.45:hard?.96:.82);
-     if(mode==='mobil'&&forced&&c===q)v+=Math.min(5,Math.max(.32,-event*.35));
-     if(id==='C00'&&v<500)v-=S.turn===7?3.7:1.04;
+     // 先在己控上海立星可以讓 M39 失效，避免日軍入場。
+     const saveShanghai=mode==='establish'&&id==='M39'&&forced&&event<0&&who(27)===p&&layoutSites(p,mode,n).includes(27);
+     if(saveShanghai)v=fieldValue(27,mode)+Math.min(3,-event);
+     else if(v<500&&forced&&(mode!=='mobil'||c===Y))v+=event*(easy?.45:hard?.96:.82);
+     if(mode==='mobil'&&forced&&c===q)v+=Math.min(6.4,Math.max(.32,-event*(.35+.26*horizon)));
+     if(horizon&&mode==='mobil'&&mobLeft===1&&mobToxic.length&&c!==q&&v<500)v-=2.35*horizon;
+     if(id==='C00'&&v<500){
+      v-=S.turn===7?3.7:S.turn===6?1.04+.95*horizon:1.04;
+      if(horizon&&S.alert===2&&S.vp===0)v-=6.5*horizon
+     }
      if(c===p||c===W)v-=Math.max(0,event-n)*.24;
      if(['battle','coup','mobil'].includes(mode))v-=n*.12;
+     // 留毒牌過回合：動員額度已滿時，將嚴重敵方事件留作回合末留牌，待下回合以動員壓制。
+     if(hard&&forced&&c===q&&mode!=='mobil'&&event<-2.8&&S.turn<7&&left>=2&&safeCount>=left-due.length&&v<500)
+      v-=Math.min(2.5,-event*.4);
+     // 留高點數底牌：回合前段保留最後一張 3-4 OP 好牌以備戰略佈局、反擊或跨回合留手。
+     if(hard&&cleanHigh.length===1&&cleanHigh[0]===id&&left>=3&&mode==='place'&&v<4.3)
+      v-=.46
     }
-    if(scoring(id)&&urgent&&v<500)v=600+Math.max(-100,v);
+    // 倒數第二輪尚有計分牌未出時，避免先發動補抽牌事件而抽到第二張計分牌導致違規留牌。
+    if(!head&&horizon&&due.length>0&&left<=due.length+1&&!scoring(id)&&(mode==='event'||forced)&&['E16','E33','M24','M33','L28'].includes(id)&&v<500)
+     v-=6*horizon;
+    if(scoring(id)&&!urgent&&horizon&&!head&&v<500){
+     const z=region(id),st=boardStats(z),pot=hard&&left>=due.length+2?scoreSetupPotential(id,a):0;
+     if(pot>=3&&!trapRisk)v-=Math.min(9.5,pot*.92);
+     else{
+      const fragile=st[p].rank>=2&&(st[p].n-st[q].n===1||area(z).some(i=>star(i)&&who(i)===p&&has(i,q)&&!protectedField(i,q)));
+      if(fragile)v+=2.1*horizon;
+      if(trapRisk)v+=3.2*horizon
+     }
+    }
+    if(scoring(id)&&urgent&&v<1500)v=1600+Math.max(-100,v);
     if(hard&&forced&&event<0&&mode!=='mobil'&&v<500&&S.turn<7)v-=.24;
     if(head&&c===p)v+=.22*n;
     if(head&&hard&&privilege(p,4)&&S.heads[q]){
@@ -324,11 +628,209 @@ function decide(t=now(),level=S.ai?.level??1){
    }
   }
   const chosen=actions[best(actions,a=>a.v)];
-  // 抗戰時先結算會改變版圖的日軍事件，按最新盤面重新選擇點數用途。
-  if(!head&&hard&&era()===1&&chosen.v<500&&!['event','mobil'].includes(chosen.mode)&&
+  // 抗戰時僅在無行動目標或缺乏有效會戰目標時才先結算日軍事件，避免對手先用日軍切斷我方連線與加倍放點成本。
+  if(!head&&hard&&era()===1&&chosen.v<500&&['pass','battle'].includes(chosen.mode)&&(chosen.mode==='pass'||chosen.v<1.2)&&
      ['E25','M01','M02','M04','M05','M06','M07','M11'].includes(chosen.id)&&
      S.force[p]!==chosen.id&&!S.round.stuck[p])chosen.mode='choose';
+  if(!head&&!easy&&era()===1&&['M39','M40','M41'].includes(chosen.id)&&
+     S.force[p]!==chosen.id&&!S.round.stuck[p]&&chosen.v<500&&
+     !(chosen.id==='M39'&&chosen.mode==='establish'&&who(27)===p&&layoutSites(p,'establish',3).includes(27)&&eventValue('M39')<0))
+   chosen.mode='choose';
   return {kind:'play',id:chosen.id,mode:chosen.mode}
+ }
+ // 新牌只試算受影響的格子。全程沿用實際計分公式，不讀對手手牌或預擲遊戲骰。
+ function reinforceAt(i,c,n,units=dice(i),fresh=false){
+  const list=units.map(d=>({...d}));
+  let reserve=cached('reserve'+c,()=>pool(c));
+  while(n>0){
+   const d=!fresh&&list.find(x=>x.c===c&&x.n<6);
+   if(d)d.n++;
+   else if(list.length<3&&reserve-->0)list.push({c,n:fresh?n:1});
+   else break;
+   n-=fresh?n:1
+  }
+  return list
+ }
+ const signFor=(a,c)=>c===a?1:c===other(a)?-1:0;
+ const unitsOf=(list,c)=>list.filter(d=>d.c===c);
+ const bestOf=(xs,fn,empty=0)=>xs.length?Math.max(...xs.map(x=>fn(x))):empty;
+ const worthVP=a=>lead*signFor(p,a)>=19?2300:2.45;
+ // 同一步驟可同時改變控制權、移出與移入星。跨區兩邊都要重算。
+ function resultValue(a,{i,units,add,drop,second}){
+  const b=other(a),after=units?diceControl(units):null;
+  const owner=j=>j===i&&units?after:who(j);
+  const physical=j=>j===add||j!==drop&&j!==second&&star(j);
+  let v=0;
+  if(units){
+   for(const c of sides){
+    const diffPower=sum(unitsOf(units,c).map(d=>d.n))-power(i,c);
+    v+=signFor(a,c)*(.63*diffPower+.48*(unitsOf(units,c).length-count(i,c)))
+   }
+   v+=(signFor(a,after)-signFor(a,who(i)))*.85
+  }
+  if(add)v+=.7*signFor(a,owner(add));
+  for(const k of [drop,second])if(k)v-=.7*signFor(a,owner(k));
+  for(const z of unique([i,add,drop,second].filter(Boolean).map(zone))){
+   const before=boardStats(z),end=stats(z,{owner,physical});
+   const delta=end[a].pts-end[b].pts-before[a].pts+before[b].pts;
+   const soon=S.turn===7||held.some(k=>region(k)===z)||seenScore(z);
+   const scale=soon?1.9:Math.max(.76+.24*importance,horizon?(.58+.56*priority(z))*importance:0);
+   v+=delta*scale;
+   if(z===2&&S.turn>=5){
+    const controlGain=c=>Number(end[c].rank===3)-Number(before[c].rank===3);
+    const known=held.includes('L03')||seenScore(2);
+    if(known||!S.out.includes('L03')&&!S.discard.includes('L03'))
+     v+=(known?24:6)*(controlGain(a)-controlGain(b))
+   }
+  }
+  return v
+ }
+ function railValue(i){
+  const units=reinforceAt(i,B,2),score=drop=>resultValue(B,{i,units,add:i,drop});
+  const origins=railOrigins(i);
+  return origins.length?bestOf(origins,score):score()
+ }
+ function ruralValue(i,units){
+  const owner=j=>j===i?diceControl(units):who(j);
+  const sources=blockedField(i)?[]:eventSources(R,'E38'),remove=ruralRemovals(i,owner);
+  const outcomes=[...sources.map(drop=>resultValue(R,{i,units,add:i,drop})),
+   ...remove.map(drop=>resultValue(R,{i,units,drop}))];
+  return outcomes.length?Math.max(...outcomes):resultValue(R,{i,units})
+ }
+ function splitUnits(list,d,n){
+  return [...list.map(x=>x===d?{...x,n:x.n-n}:x),{c:R,n}]
+ }
+ function ruralPlan(i){
+  const list=reinforceAt(i,R,2),reds=unitsOf(list,R),base=ruralValue(i,list);
+  if(list.length===3||reds.length!==1||reds[0].n<3||pool(R)<=0)return base;
+  return Math.max(base,ruralValue(i,splitUnits(list,reds[0],1)))
+ }
+ // 日軍由未出牌的一方操控。上海三方各擲 d10，兩方各有 45% 機率失去骰子。
+ function shanghaiValue(a,removed){
+  const outcome=uid=>{
+   const list=dice(27).filter(d=>d.uid!==uid);
+   return resultValue(a,{i:27,units:reinforceAt(27,Y,3,list,true),add:27})
+  };
+  if(room(27)||removed)return outcome(removed);
+  if([R,B,Y].every(c=>has(27,c)))return .45*(outcome(of(27,R)[0].uid)+outcome(of(27,B)[0].uid))+.1*resultValue(a,{add:27});
+  return bestOf(dice(27).filter(d=>d.c!==Y),d=>outcome(d.uid),resultValue(a,{add:27}))
+ }
+ function damaged(list,uid){
+  return list.map(d=>d.uid===uid?{...d,n:d.n-1}:d).filter(d=>d.n>0)
+ }
+ function demolition(a,i,list=dice(i),left=2,initial=true){
+  const units=reinforceAt(i,Y,2,list);
+  let v=resultValue(a,{i,units,drop:initial?i:undefined});
+  if(initial&&fieldCount(zone(i))<=3){
+   // 禁止在本區立星，優先封住對手較多的一般格。
+   const potential=c=>area(zone(i)).filter(j=>!star(j)&&who(j)===c).length;
+   v+=.34*(potential(other(a))-potential(a))
+  }
+  if(left)for(const d of list)if(d.c!==Y)v=Math.max(v,demolition(a,i,damaged(list,d.uid),left-1,initial));
+  return v
+ }
+ // M41 的判定在增援、可選轉移後才觸發。保留原位也是完整的候選方案。
+ function exercise(a,i){
+  return cached('exercise:'+a+':'+i,()=>{
+   const units=i?reinforceAt(i,Y,2):null,owner=j=>i===j?diceControl(units):who(j);
+   const n=land.filter(j=>star(j)&&owner(j)===Y).length;
+   const score=(drop,add)=>{
+    const total=n-Number(!!drop&&owner(drop)===Y)+Number(!!add&&owner(add)===Y);
+    return resultValue(a,{i,units,drop,add})+(total>=3?worthVP(a):0)
+   };
+   const stay=score(),values=new Map(),targets=eventDestinations(Y);
+   let best=stay;
+   for(const from of eventSources(Y,'M41')){
+    const moves=targets.map(to=>[to,score(from,to)]);
+    if(!moves.length)continue;
+    values.set(from,new Map(moves));
+    best=Math.max(best,...moves.map(m=>m[1]))
+   }
+   return {stay,best,values}
+  })
+ }
+ function sweepValue(i){
+  const units=star(i)?reinforceAt(i,B,2):dice(i);
+  const owner=j=>j===i?diceControl(units):who(j);
+  const shield=land.filter(j=>(star(j)||j===i)&&owner(j)===B);
+  const threatened=shield.filter(j=>has(j,R));
+  const loss=bestOf(threatened,j=>of(j,R).some(d=>d.n===1)?1.55:.7);
+  return resultValue(B,{i,units,add:star(i)?undefined:i})+loss+
+   Math.min(2.6,threatened.length*.8+shield.length*.2)+.25*(7-S.turn)
+ }
+ function redMove(from,add){
+  const units=reinforceAt(add,R,1);
+  const attack=has(add,B)&&!peace(add)&&S.ar<maxAR()&&S.turn>=5;
+  return resultValue(R,{i:add,units,add,drop:from})+(attack?1.25:0)
+ }
+ const redSource=from=>bestOf(eventDestinations(R),to=>redMove(from,to));
+ function removePlan(a,drop){
+  const sites=expansionSites('L48',a).filter(j=>j!==drop&&zone(j)===zone(drop));
+  return Math.max(resultValue(a,{drop}),...sites.map(second=>resultValue(a,{drop,second})))
+ }
+ const reopen=(a,i)=>resultValue(a,{i,units:reinforceAt(i,a,1),add:i});
+ function expansionValue(id){
+  return cached('event:'+id,()=>{
+   switch(id){
+    case 'E37':return bestOf(expansionSites(id,B),railValue)*signFor(p,B);
+    case 'E38':return bestOf(expansionSites(id,R),ruralPlan)*signFor(p,R);
+    case 'M39':return -shanghaiValue(q);
+    case 'M40':return -bestOf(expansionSites(id,q),i=>demolition(q,i));
+    case 'M41':{
+     const a=japanReinforcements();
+     return -bestOf(a.length?a:[null],i=>exercise(q,i).best)
+    }
+    case 'L46':return signFor(p,B)*bestOf(expansionSites(id,B),sweepValue);
+    case 'L47':{
+     const moves=eventSources(R,id);
+     const value=bestOf(moves,redSource);
+     const future=moves.length||eventDestinations(R).length?1.15+.55*(7-S.turn):0;
+     return signFor(p,R)*(value+future)
+    }
+    case 'L48':{
+     const sites=expansionSites(id,p);
+     if(sites.length&&lead>=19)return worthVP(p);
+     return Math.max(0,bestOf(sites,i=>worthVP(p)+removePlan(p,i)),
+      ...zones.map((_,z)=>bestOf(reopenSites(p,z),i=>reopen(p,i))))
+    }
+   }
+  })
+ }
+ // 選點時重新評估目前盤面，避免沿用頭條揭曉或上一步行動前的結果。
+ function eventChoice(o){
+  const [j,k]=o.steps,i=o.site;
+  if(t.event==='M40'){
+   const site=t.sites[0],stay=demolition(p,site,dice(site),0,false);
+   return j?demolition(p,site,damaged(dice(site),j.uid),t.n-1,false)-stay:0
+  }
+  if(t.event==='E38'){
+   const site=t.sites[0];
+   return j?ruralValue(site,splitUnits(dice(site),dieAt(site,j.uid),j.j))-ruralValue(site,dice(site)):0
+  }
+  if(!j)return;
+  if(j.op==='pull'&&j.event==='M39')return shanghaiValue(p,j.uid);
+  if(j.op==='put'&&j.event==='M41')return exercise(p,i).best;
+  if(j.op==='cardField'){
+   switch(j.event){
+    case 'M40':return demolition(p,i);
+    case 'M41':return exercise(p,null).values.get(j.from).get(j.i);
+    case 'L47':return redMove(j.from,j.i);
+    case 'L48':return j.on?reopen(p,j.i):t.optional?resultValue(p,{drop:j.i}):removePlan(p,j.i);
+    default:return resultValue(p,{add:j.on?j.i:undefined,drop:j.from||(!j.on?j.i:undefined)})
+   }
+  }
+  if(j.op==='starEvent'){
+   if(j.stage==='target'){
+    if(j.c===R)return redSource(i);
+    const plan=exercise(p,null);
+    return Math.max(...plan.values.get(i).values())-plan.stay
+   }
+   if(j.stage==='sweep')return sweepValue(i);
+   if(j.stage==='remove')return worthVP(p)+bestOf(expansionSites('L48',p).filter(a=>zone(a)===j.z),a=>removePlan(p,a))
+  }
+  if(j.type==='select'&&j.steps?.[0]?.event==='L48')return bestOf(j.sites,a=>reopen(p,a));
+  if(k?.stage==='rail')return railValue(i);
+  if(o.steps[2]?.stage==='rural')return ruralPlan(i)
  }
  function menuValue(o){
   const j=o.steps[0],k=o.steps[1],i=o.site||j?.i;
@@ -377,9 +879,17 @@ function decide(t=now(),level=S.ai?.level??1){
  }
  function choice(o){
   const j=o.steps[0],i=o.site;
+  if(t.type==='menu'||t.type==='select'||t.event==='M40'||t.event==='E38'){
+   const score=eventChoice(o);
+   if(score!==undefined)return score
+  }
   if(t.type==='menu')return menuValue(o);
   if(!i)return 0;
   switch(t.type){
+   case 'draft':return fieldValue(i,'draft');
+   case 'layout':
+    if(t.id==='M39'&&t.mode==='establish'&&i===27&&who(27)===p&&era()===1&&!done('M39')&&eventValue('M39')<0)return 100;
+    return t.mode==='shiftField'?(t.from?shiftValue(t.from,i):shiftValue(i)):fieldValue(i,t.mode);
    case 'setup':case 'gain':case 'place':return placement(i,j,t);
    case 'damage':case 'transfer':return harm(i,dieAt(i,j.uid));
    case 'battle':return fightValue(j);
@@ -409,6 +919,10 @@ function decide(t=now(),level=S.ai?.level??1){
  }
  // 確認已選政變、重擲古田會議的零點，不會在目標與確認間來回。
  if(t.type==='menu'&&['coup','fight'].includes(list[0]?.steps[0]?.op))return {kind:'choose',index:0};
+ // 事件選項的分數已含後續效果。無收益時保留原狀，避免為第二處撤星誤讓分。
+ if(!easy&&(isExpansion(t.event)||list.some(o=>o.steps.some(j=>isExpansion(j?.event)||j?.op==='starEvent'||
+     j?.type==='select'&&isExpansion(j.steps?.[0]?.event)))))
+  return {kind:'choose',index:best(list,o=>o.steps.length?choice(o):.001,0)};
  return {kind:'choose',index:best(list,choice,t.type==='place'||t.type==='setup'?noise*.55:noise)}
 }
 function applyDecision(d){

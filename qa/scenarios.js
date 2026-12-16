@@ -18,7 +18,9 @@ function auto(t=now()){
  }else if(t.type!=='menu')k=random(o.length);
  choose(k);
 }
-fresh();assert.equal(land.filter(rail).length,28);assert.equal(stars.length,17);
+fresh();assert.equal(land.filter(rail).length,28);assert.equal(land.filter(star).length,13);
+for(const i of [8,19,20,36])choose(options().findIndex(o=>o.site===i));
+assert.equal(now().type,'setup');assert.equal(land.filter(star).length,17);
 assert.deepEqual(Object.keys(fixed).map(pool),[3,15,34,34]);assert.equal(control(39),null);
 assert(!setupOK(30)&&setupOK(38)&&setupOK(1));
 for(let i of [2,4,5])choose(options().findIndex(o=>o.site===i));
@@ -50,7 +52,7 @@ for(let g=0;g<100;g++){
  try{while(!S.winner&&i++<2000){last=now();auto();validate();
  if(['turn','headline'].includes(now()?.type)&&!S.q.some(t=>['event','do'].includes(t.type))){
  let cards=[...S.deck,...S.discard,...S.active,...S.out,...S.hand.R,...S.hand.B,...(S.ar===0?Object.values(S.heads):[])];
- assert.equal(new Set(cards).size,cards.length);assert.equal(cards.length,[36,74,119][era()])
+ assert.equal(new Set(cards).size,cards.length);assert.equal(cards.length,[38,79,127][era()])
  }
  }
  assert(i<2000);ends[S.reason]=(ends[S.reason]||0)+1
@@ -58,13 +60,13 @@ for(let g=0;g<100;g++){
 }
 console.log(ends)
 // 定點驗證。將目標牌和數值固定，避免隨機對局略過關鍵效果。
-fresh();assert.equal(S.hand.R.length,8);assert.equal(S.deck.length,20);assert.equal(S.ready,true)
-S.turn=3;S.q=[];startRound();assert.equal(S.hand.R.length,9);assert.equal(S.deck.length,56);assert(!targets({p:R},26).includes(B));assert(targets({p:R},30).includes(Y));
-S.turn=5;S.q=[];startRound();assert.equal(S.hand.B.length,10);assert.equal(S.deck.length,99);assert(!canEvent(R,'M01'))
+fresh();assert.equal(S.hand.R.length,8);assert.equal(S.deck.length,22);assert.equal(S.ready,true)
+S.turn=3;S.q=[];startRound();assert.equal(S.hand.R.length,9);assert.equal(S.deck.length,61);assert(!targets({p:R},26).includes(B));assert(targets({p:R},30).includes(Y));
+S.turn=5;S.q=[];startRound();assert.equal(S.hand.B.length,10);assert.equal(S.deck.length,107);assert(!canEvent(R,'M01'))
 fresh();S.active=['E17'];assert(scoreStar(38));addPoint(38,B);assert(!scoreStar(38));addPoint(38,B,true,1);checkActive();assert(!af('E17'))
 fresh();S.board[38]=[];addPoint(38,B,true,1);addPoint(38,R,true,6);assert(!control(38));addPoint(38,R,true,1);assert.equal(control(38),R);assert(!canAdd(38,Y))
 fresh();S.round.tries.B=1;S.mob.B=2;assert(canMobil(B,2));S.mob.R=2;assert(!canMobil(B,2));S.mob.B=4;assert(privilege(B,4)&&!privilege(B,2))
-fresh();S.board[20]=[];addPoint(20,R,true,3);addPoint(20,B,true,3);S.q=[msg(R,'end','')];let oldRandom=Math.random;Math.random=()=>0
+fresh();for(const i of [8,19,20,36])choose(options().findIndex(o=>o.site===i));S.board[20]=[];addPoint(20,R,true,3);addPoint(20,B,true,3);S.q=[msg(R,'end','')];let oldRandom=Math.random;Math.random=()=>0
 doCoup({p:R,i:20,ops:0,a:dice(20)[0].uid,b:dice(20)[1].uid});run();assert.equal(S.alert,4);assert(!has(20,R));assert.equal(control(20),B)
 fresh();S.ar=1;S.q=[turn(R),turn(B)];S.hand.R=['E06'];S.hand.B=['E05'];play(R,'E06','mobil');run();accept();assert(!done('E06'));assert(S.discard.includes('E06'));assert.equal(S.mob.R,0);assert.equal(S.round.tries.R,1)
 fresh();S.ar=1;S.q=[turn(R),turn(B)];S.hand.R=['E24'];S.hand.B=['E05'];play(R,'E24','mobil');run();assert(done('E24'));assert.equal(current(),B);assert.equal(S.round.tries.R,0);choose(1);assert.equal(S.round.tries.R,1);assert(cut('14-20'))

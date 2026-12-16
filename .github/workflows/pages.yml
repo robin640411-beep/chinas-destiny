@@ -29,6 +29,12 @@ jobs:
       - name: Run Rule & AI Regression Tests
         run: |
           node qa/test.cjs
+          node qa/fields-test.cjs
+          node qa/expansion-test.cjs
+          node qa/diplomat-test.cjs
+          node qa/ai-events.cjs
+          node qa/longterm-ai-test.cjs
+          node qa/simulation-test.cjs
           node qa/ai-test.cjs 24
 
       - name: Configure Pages

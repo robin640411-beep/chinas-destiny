@@ -21,6 +21,13 @@ const af=(id)=>S.active.includes(id), done=id=>S.fired.includes(id), foe=(i,p)=>
 const link=(i,p)=>has(i,p)||near[i].some(j=>has(j,p)), room=i=>dice(i).length<3;
 const canAdd=(i,p)=>room(i)||of(i,p).some(d=>d.n<6), match=(d,c)=>c.includes(d.c);
 const era=()=>S.turn<3?0:S.turn<5?1:2, maxAR=()=>6+era(), privilege=(p,n)=>S.mob[p]>=n&&S.mob[other(p)]<n;
+// C00 永遠在兩方手牌之外。只有行動輪的可出牌清單會額外加入它。
+const handLimit=()=>8+era();
+function validDiplomat(s){
+ return sides.includes(s.diplomat)&&typeof s.ready==='boolean'&&
+  [s.hand?.R,s.hand?.B,s.deck,s.discard,s.out,s.active,Object.values(s.heads||{})]
+   .every(a=>Array.isArray(a)&&!a.includes('C00'))
+}
 const truceAt=[2,3,4,1], pausedZone=(z,level=S.alert)=>level<=truceAt[z];
 const peace=i=>i<40&&pausedZone(zone(i)), scoring=id=>CARDS[id].col==='S';
 const current=()=>now()?.p||S.winner||R;
@@ -28,29 +35,34 @@ const step=(op,p,args={})=>T('do',p,{op,...args}), msg=(p,label,text,more={})=>T
 const opt=(label,steps=[],site,card)=>({label,steps,site,card}), menu=(p,label,list,text='')=>T('menu',p,{label,list,text});
 const points=(p,n)=>step('vp',p,{n}), alarm=(n,min=1,why='')=>step('alarm',R,{n,min,why}), playEvent=(p,id,head=false)=>T('event',p,{id,head});
 const move=(p,id,mode,ops=effective(p,id))=>T('ops',p,{id,mode,ops}), turn=p=>T('turn',p);
-function control(i){
- const list=[R,B,Y,W].map(c=>[c,count(i,c)]).sort((a,b)=>b[1]-a[1]);
+function control(i){return diceControl(dice(i))}
+function diceControl(units){
+ const list=[R,B,Y,W].map(c=>[c,units.filter(d=>d.c===c).length]).sort((a,b)=>b[1]-a[1]);
  return list[0][1]>list[1][1]&&list[0][0]!==W?list[0][0]:null
 }
+// 舊局繼續使用原牌組，避免讀檔後中途混入擴充。
+const gameDeck=e=>deck(e).filter(id=>S.expansion===8||!isExpansion(id));
 function fresh(){
- S={version:1,turn:1,ar:-1,board:Array.from({length:42},()=>[]),vp:0,alert:5,merit:{R:0,B:0},mob:{R:0,B:0},
+ S={version:1,expansion:8,fields:[],pastLayouts:[],turn:1,ar:-1,board:Array.from({length:42},()=>[]),vp:0,alert:5,merit:{R:0,B:0},mob:{R:0,B:0},
  hand:{R:[],B:[]},deck:shuffle(deck('E')),discard:[],out:[],active:[],fired:[],diplomat:R,ready:true,log:[],q:[],heads:{},uid:0,winner:null,force:{},round:{},moved:[]};
  for(const c in fixed)for(const i in fixed[c])dice(i).push({c,n:fixed[c][i],uid:++S.uid});
- startRound();next(T('setup',R,{n:7,used:[]}),T('setup',B,{n:6,used:[]}));S.ar=-1;
- note('1927 年開局，固定部署 24 顆骰。紅方先分配 7 點，藍方再分配 6 點。');return S
+ startRound();next(draftOrder.map(p=>T('draft',p)),T('setup',R,{n:7,used:[]}),T('setup',B,{n:6,used:[]}));S.ar=-1;
+ note('1927 年開局，雙方各抽 8 張，紅方另持美蘇外交牌，不計入手牌上限。固定部署 24 顆骰。先由紅、藍、紅、藍各選一區的戰場，再由紅方分配 7 點、藍方分配 6 點。');return S
 }
 function draw(p){
  if(!S.deck.length){S.deck=shuffle(S.discard);S.discard=[];note('棄牌堆洗回牌庫。')}
  if(S.deck.length)S.hand[p].push(S.deck.pop())
 }
 function startRound(){
- S.ar=0;S.heads={};S.ready=true;S.round={cuts:[],tries:{R:0,B:0},extra:{},penalty:{},noPlace:{R:[],B:[]},noBattle:{R:[],B:[]},stuck:{},seen:[]};
- if(S.turn===3){cancel('E10');S.deck=shuffle([...S.deck,...deck('M')])}
- if(S.turn===5){cancel('M31','M35','M09','M16','M25','M17','E27');S.deck=shuffle([...S.deck,...deck('L')])}
- for(const p of sides)for(let n=8+era()-S.hand[p].length;n>0;n--)draw(p);
+ // 只重置本回合的行動額度。舊存檔若有當回合佈局，也從讀檔時的盤面延續。
+ for(const f of S.round.layout||[])(S.pastLayouts??=[]).push({...f,turn:S.turn-1});
+ S.ar=0;S.heads={};S.ready=true;S.round={layout:[],cuts:[],tries:{R:0,B:0},extra:{},penalty:{},noPlace:{R:[],B:[]},noBattle:{R:[],B:[]},stuck:{},seen:[]};
+ if(S.turn===3){cancel('E10');S.deck=shuffle([...S.deck,...gameDeck('M')])}
+ if(S.turn===5){cancel('M31','M35','M09','M16','M25','M17','E27');S.deck=shuffle([...S.deck,...gameDeck('L')])}
+ for(const p of sides)for(let n=handLimit()-S.hand[p].length;n>0;n--)draw(p);
  const first=privilege(R,4)?B:R;
  next(af('E17')&&control(38)===R&&gain(R,R,[38],1),T('headline',first),T('headline',other(first)),T('resolve',R));
- if(S.turn>1)beginReport('第 '+S.turn+' 回合，雙方補牌至 '+(8+era())+' 張。',null,'補牌')
+ if(S.turn>1)beginReport('第 '+S.turn+' 回合，雙方補牌至 '+handLimit()+' 張。'+faction(S.diplomat)+'另持外交牌，不占手牌。',null,'補牌')
 }
 function setupOK(i,t=now()){
  if(i>=40||i===30||!canAdd(i,t.p)||!t.n)return false;
@@ -62,7 +74,8 @@ function discard(p,id){if(S.force[p]===id)delete S.force[p];removeCard(S.hand[p]
 function cancel(...ids){for(const id of ids)if(af(id)){if(id==='M19')delete S.round.stuck.R;if(id==='M29')delete S.round.stuck.B;removeCard(S.active,id);S.out.push(id);note('《'+cardName(id)+'》離場。')}}
 function checkActive(){
  if(control(38)===B)cancel('E17');
- if(control(19)===B)cancel('M27')
+ if(control(19)===B)cancel('M27');
+ if(af('L47')&&control(19)===B&&control(17)===B)cancel('L47')
 }
 function win(p,reason){if(S.winner)return;S.winner=p;S.reason=reason;S.q=[];note(reason+'，'+title[p]+'獲勝。'+vpText()+'。','score')}
 function leader(tie=S.diplomat){return S.vp>0?R:S.vp<0?B:tie}
@@ -84,20 +97,30 @@ function alertBy(n,min=1,why=''){
  return line
 }
 function merit(p,n=1){if(sides.includes(p)){let old=S.merit[p];S.merit[p]=Math.min(5,old+n);note(faction(p)+'戰功 '+old+' → '+S.merit[p]+(S.merit[p]===5?'（已達上限）':'')+'。','merit')}}
-function scoreStar(i){return star(i)||i===30&&af('L18')&&control(30)===B&&control(41)!==R||i===38&&af('E17')&&control(38)===R}
-function stats(z){
- const nodes=area(z),fields=nodes.filter(scoreStar);
+function cardStar(i,owner=control){return i===30&&af('L18')&&owner(30)===B&&owner(41)!==R||i===38&&af('E17')&&owner(38)===R}
+// 零實體戰場時只計在場，連事件的計分星也暫停。預覽與正式結算使用同一個判定。
+function scoreStar(i){return star(i)||cardStar(i)&&fieldCount(zone(i))>0}
+function regionRank(n,s,opponentN,opponentS,total){
+ if(!n)return 0;
+ if(!total||n<=opponentN)return 1;
+ if(s===total)return 3;
+ return s>opponentS&&n>s?2:1
+}
+function stats(z,preview=null){
+ const nodes=area(z),owner=preview?.owner||control;
+ const real=preview?.physical||(i=>preview?.from===i?false:preview?.i===i?preview.on:star(i));
+ const fields=nodes.some(real)?nodes.filter(i=>real(i)||cardStar(i,owner)):[];
  let out={};
- for(const p of sides){const a=nodes.filter(i=>control(i)===p);out[p]={n:a.length,s:a.filter(scoreStar).length}}
+ for(const p of sides){const a=nodes.filter(i=>owner(i)===p);out[p]={n:a.length,s:a.filter(i=>fields.includes(i)).length}}
  for(const p of sides){
-  const a=out[p],b=out[other(p)];a.rank=!a.n?0:a.n>b.n&&a.s===fields.length?3:a.n>b.n&&a.s>b.s&&a.n>a.s?2:1;
+  const a=out[p],b=out[other(p)];a.rank=regionRank(a.n,a.s,b.n,b.s,fields.length);
   a.pts=a.s+(thresholds[z][a.rank-1]||0);a.label=['未在場','在場','支配','全面控制'][a.rank]
  }
  return out
 }
 function score(z,instant=false){
  const a=stats(z),d=a.R.pts-a.B.pts;
- const line=zones[z]+'計分　'+sides.map(p=>faction(p)+'控制 '+a[p].n+' 格，'+a[p].label+' '+(a[p].pts-a[p].s)+' ＋ 戰場 '+a[p].s+' ＝ '+a[p].pts+' 分').join(' ／ ');note(line+'。'+(d?'':'雙方同分，國運不變。'),'score');
+ const line=zones[z]+'計分　'+(fieldCount(z)?'':'無戰場，只計在場。')+sides.map(p=>faction(p)+'控制 '+a[p].n+' 格，'+a[p].label+' '+(a[p].pts-a[p].s)+' ＋ 戰場 '+a[p].s+' ＝ '+a[p].pts+' 分').join(' ／ ');note(line+'。'+(d?'':'雙方同分，國運不變。'),'score');
  const total=sides.find(p=>a[p].rank===3);
  if(instant&&total)win(total,'華東全面控制');else vp(d<0?B:R,Math.abs(d));
  return line
@@ -174,6 +197,8 @@ function canEvent(p,id){
   case 'M16':return has(41,B)&&S.turn<5;
   case 'M19':return !done('M26');
   case 'M29':return !done('M20');
+  case 'M39':return !star(27)&&!blockedField(27);
+  case 'L47':return !(control(19)===B&&control(17)===B);
   case 'L09':return !done('L24');
   case 'L16':return !done('L31');
   case 'L35':return S.alert===2;
@@ -192,15 +217,17 @@ function legalHand(t){
  return [...a,...(S.diplomat===p&&S.ready&&S.ar!==9?['C00']:[])]
 }
 function play(p,id,mode,first=false){
+ if(id==='C00'&&(now()?.type!=='turn'||current()!==p||!legalHand(now()).includes(id)||!legalModes(p,id).includes(mode)))throw Error('外交牌目前不可如此使用');
+ if(fieldCost[mode]&&(now()?.type!=='turn'||current()!==p||!legalHand(now()).includes(id)||!legalModes(p,id).includes(mode)))throw Error('不合法的戰略佈局');
  const head=now().type==='headline',n=effective(p,id),pure=S.force[p]===id||S.round.stuck[p],force=mustEvent(p,id)&&!pure;
  S.round.m31Paid=false;
- S.q.shift();removeCard(S.hand[p],id);
+ S.q.shift();if(id!=='C00')removeCard(S.hand[p],id);
  if(head){if(S.force[p]===id)delete S.force[p];S.heads[p]=id;return}
  if(S.force[p]===id)delete S.force[p];
  S.last=id;S.round.recent=S.log.length;
  const event=mode==='event'||scoring(id),ops=id==='C00'&&mode.startsWith('d')?4:pure&&id==='M33'?2:n;
  const tag=scoring(id)?'戰區計分':event?'發動事件':'使用點數';
- const use=event?tag:ops+' Ops · '+(modeNames[mode]||'先結算事件再選行動');
+ const use=event?tag:ops+' Ops · '+(modeLabel(mode,p)||'先結算事件再選行動');
  beginReport(faction(p)+'打出 '+id+'《'+cardName(id)+'》 · '+use,p,tag,id,mode);
  if(!event){
   if(id==='C00'){
@@ -224,10 +251,12 @@ function doEvent(t){
  const {p,id,head}=t,c=CARDS[id],actor=sides.includes(c.col)?c.col:c.col===Y?other(p):p;
  S.last=id;
  if(!canEvent(p,id)){
-  note(id+'《'+cardName(id)+'》事件失效，進入棄牌堆。','event');S.discard.push(id);return
+  const why=id==='M39'&&era()!==2?(star(27)?'上海已有實體戰場':'華東本回合禁止立星'):id==='L47'?'藍方同時控制延安和太行':'';
+  note(id+'《'+cardName(id)+'》'+(why?'因'+why+'，':'')+'事件失效，進入棄牌堆。','event');S.discard.push(id);return
  }
  note(faction(actor)+(head?'執行頭條':'結算')+(c.col===Y?'日軍事件':scoring(id)?'計分':'事件')+' '+id+'《'+cardName(id)+'》。'+(c.stay?'持續駐場。':''),'event',{card:id,p:actor});S.fired.push(id);
  if(c.stay)S.active.push(id);
+ if(id==='L24'||id==='L33')cancel('L46');
  if(scoring(id)){S.out.push(id);let z=Number(id.slice(1))-1;let info=score(z,id==='L03');next(msg(p,cardName(id),info,{cards:[id]}));return}
  if(af('M31')&&!S.round.m31Paid&&['E05','E12'].includes(id)){S.round.m31Paid=true;vp(actor,-1,'違反抗日民族統一戰線，');if(S.winner)return}
  const before=S.log.length,flow=effects(id,actor,p,head);

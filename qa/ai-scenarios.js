@@ -57,7 +57,7 @@ for(const id of Object.keys(CARDS).filter(id=>id!=='C00'))for(const p of sides)f
 console.log({exercises,steps});
 // 計分、動員特權、停戰與戰區控制的指定局面。
 function setTurn(p,ids,turnNo=1,ar=1){
- fresh();S.ar=ar;S.turn=turnNo;S.hand[p]=ids;S.q=[turn(p),msg(R,'complete','')];S.ready=false;
+ fresh();for(const i of [8,19,20,36])choose(options().findIndex(o=>o.site===i));S.ar=ar;S.turn=turnNo;S.hand[p]=ids;S.q=[turn(p),msg(R,'complete','')];S.ready=false;
  return ()=>decide(now(),2)
 }
 for(let p of sides){

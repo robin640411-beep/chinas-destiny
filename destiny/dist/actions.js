@@ -48,6 +48,108 @@ function canPlace(t,i){
  if(!link(i,t.p)&&(land.some(k=>has(k,t.p))||!(t.p===R?[19,38]:[26]).includes(i)))return false;
  return placeCost(i,t.p)<=t.n+(t.bonus?.includes(ally(i))?1:0)
 }
+const fieldCost={establish:3,revoke:2,shiftField:4};
+const layoutCost=(mode,p,s=S)=>mode==='shiftField'&&p===R&&s.active.includes('L47')?3:fieldCost[mode];
+const modeLabel=(mode,p)=>mode==='shiftField'?'戰略轉移 · '+layoutCost(mode,p)+' OP':modeNames[mode];
+const blockedField=i=>S.round.fieldBlocks?.includes(zone(i))||false;
+const protectedField=(i,p)=>p===R&&af('L46')&&control(i)===B&&star(i);
+const redTransferBonus=i=>af('L47')&&S.round.layout.some(f=>f.i===i&&f.from&&f.p===R&&f.event!=='M41');
+const draftAt=z=>S.fields?.find(f=>zone(f.i)===z);
+function draftSites(p){
+ if(!S.fields||draftOrder[S.fields.length]!==p)return [];
+ return land.filter(i=>!initialStar(i)&&!draftAt(zone(i)))
+}
+function layoutSites(p,mode,ops,from){
+ if(!fieldCost[mode]||!Number.isFinite(ops)||ops<layoutCost(mode,p)||S.round.stuck[p]||S.fields&&S.fields.length<4)return [];
+ if(mode==='shiftField'){
+  const sources=[],destinations=[];
+  for(const i of land)if(has(i,p)){
+   if(star(i)){if(!protectedField(i,p))sources.push(i)}
+   else if(!blockedField(i))destinations.push(i)
+  }
+  if(from!==undefined)return sources.includes(from)?destinations:[];
+  return destinations.length?sources:[]
+ }
+ const on=mode==='establish';
+ return land.filter(i=>has(i,p)&&star(i)!==on&&(on?!blockedField(i):!protectedField(i,p)))
+}
+function validFields(s){
+ const a=s.fields,edits=s.round?.layout??[],past=s.pastLayouts??[];
+ if(!Number.isInteger(s.turn)||s.turn<1||s.turn>7||!Array.isArray(past))return false;
+ if(a!==undefined){
+  if(!Array.isArray(a)||a.length>4||a.some((f,k)=>!f||f.p!==draftOrder[k]||!land.includes(f.i)||anchors1927.includes(f.i))||new Set(a.map(f=>zone(f.i))).size!==a.length)return false;
+  const left=s.q.filter(t=>t.type==='draft');
+  if(!s.winner&&(left.length!==4-a.length||left.some((t,k)=>t.p!==draftOrder[a.length+k])))return false
+ }
+ if(!Array.isArray(edits)||a&&a.length<4&&(past.length||edits.length))return false;
+ // 依時間重演變更，核對每次變更前的戰場身分與當回合封鎖狀態。
+ const state=new Set(a?[...anchors1927,...a.map(f=>f.i)]:stars);
+ let turn=0,locks;
+ function replay(f,t){
+  if(!f||!Number.isInteger(t)||t<1||t<turn||!sides.includes(f.p)||!land.includes(f.i)||typeof f.on!=='boolean'||state.has(f.i)===f.on)return false;
+  if(t!==turn){turn=t;locks=new Set()}
+  const event=f.event!==undefined;
+  if(event&&(!isExpansion(f.event)||!s.fired?.includes(f.event)||!validEventEdit(f,state)))return false;
+  if(f.on&&locks.has(zone(f.i)))return false;
+  if(f.from!==undefined){
+   if(!f.on||!land.includes(f.from)||f.from===f.i||!state.has(f.from))return false;
+   state.delete(f.from)
+  }
+  if(f.on)state.add(f.i);else state.delete(f.i);
+  if(f.event==='M40'&&area(zone(f.i)).filter(i=>state.has(i)).length<=2)locks.add(zone(f.i));
+  return true
+ }
+ for(const f of past)if(!f||f.turn>=s.turn||!replay(f,f.turn))return false;
+ for(const f of edits)if(!replay(f,s.turn))return false;
+ const locked=turn===s.turn?locks:new Set(),actual=s.round.fieldBlocks||[];
+ if(!Array.isArray(actual)||actual.length!==locked.size||[...locked].some(z=>!actual.includes(z)))return false;
+ const pending=s.q?.[0];
+ if(pending?.type==='layout'&&pending.mode==='shiftField'){
+  if(!Number.isFinite(pending.ops)||pending.ops<layoutCost("shiftField",pending.p,s)||!sides.includes(pending.p))return false;
+  const own=i=>s.board[i].some(d=>d.c===pending.p);
+  const allowed=j=>{
+   if(pending.p!==R||!s.active.includes('L46'))return true;
+   const n=c=>s.board[j].filter(d=>d.c===c).length;
+   return n(B)<=Math.max(n(R),n(W),n(Y))
+  };
+  return land.some(j=>(pending.from===undefined||pending.from===j)&&state.has(j)&&own(j)&&allowed(j)&&land.some(i=>!state.has(i)&&!locked.has(zone(i))&&own(i)))
+ }
+ return true
+}
+function applyField(t,i){
+ const {p,mode,ops}=t,z=zone(i),site=zones[z]+'・'+code(i)+' '+name(i);
+ if(t.type==='draft'){
+  if(!draftSites(p).includes(i))throw Error('戰區已分配');
+  S.fields.push({p,i});
+  beginReport(faction(p)+'選定開局戰場　'+site,p,'戰場分配');
+  note('第 '+S.fields.length+' 枚／共 4 枚。'+zones[z]+'已分配。戰場可於局中花費 OP 調整。','layout',{p,site:i});
+  if(S.fields.length===4)note('四區戰場已選定，開始部署兵力。','layout');
+  return
+ }
+ if(!layoutSites(p,mode,ops,t.from).includes(i))throw Error('戰場不可調整');
+ if(mode==='shiftField'){
+  const from=t.from,cost=layoutCost(mode,p);
+  if(!from)throw Error('尚未選擇移出地');
+  const changes=unique([zone(from),z]).map(k=>({k,n:fieldCount(k),a:stats(k)}));
+  (S.round.layout??=[]).push({p,i,from,on:true});
+  note(faction(p)+'花費 '+cost+' OP 執行戰略轉移，將'+zones[zone(from)]+'・'+code(from)+' '+name(from)+'的戰場永久移至'+site+'。兩地兵力不變，不立即計分。'+
+   (ops>cost?'剩餘 '+(ops-cost)+' OP 放棄。':''),'layout',{p,site:i,from});
+  for(const {k,n,a} of changes){
+   const b=stats(k),count=fieldCount(k);
+   note(zones[k]+'戰場 '+n+' → '+count+' 格。'+
+    (!count?'只計在場。':!n?'恢復一般計分。':'')+'試算　紅 '+a.R.pts+' → '+b.R.pts+'、藍 '+a.B.pts+' → '+b.B.pts+'。','layout',{p,site:k===z?i:from})
+  }
+  return
+ }
+ const on=mode==='establish',a=stats(z),before=fieldCount(z);
+ (S.round.layout??=[]).push({p,i,on});
+ const b=stats(z),after=fieldCount(z);
+ note(faction(p)+'花費 '+fieldCost[mode]+' OP，在'+site+(on?'永久建立':'永久移除')+'戰場。'+
+  zones[z]+'戰場 '+before+' → '+after+' 格。'+
+  (!after?'本區只計在場。':!before?'本區恢復一般計分。':'')+
+  (ops>fieldCost[mode]?'其餘 '+(ops-fieldCost[mode])+' OP 放棄。':'')+
+  zones[z]+'試算　紅 '+a.R.pts+' → '+b.R.pts+'、藍 '+a.B.pts+' → '+b.B.pts+'，不立即計分。','layout',{p,site:i})
+}
 function legalModes(p,id){
  const n=effective(p,id),c=CARDS[id],d=id==='C00',pure=S.force[p]===id||S.round.stuck[p];
  if(scoring(id))return ['event'];
@@ -58,7 +160,8 @@ function legalModes(p,id){
   if(battleSites(battle(p,land,n)).length)modes.push('battle');
   if(d&&dip.some(i=>canPlace({p,n:4,diplomatic:true},i)))modes.push('dplace');
   if(d&&coupPairs(coup(p,dip,4)).length)modes.push('dcoup');
-  if(!d&&canMobil(p,n))modes.push('mobil')
+  if(!d&&canMobil(p,n))modes.push('mobil');
+  for(const mode of Object.keys(fieldCost))if(layoutSites(p,mode,n).length)modes.push(mode)
  }
  if(coupPairs(coup(p,land,n)).length)modes.push('coup');
  if(!modes.some(m=>m!=='event'))modes.push('pass');
@@ -67,7 +170,12 @@ function legalModes(p,id){
 function startOps({p,id,mode,ops}){
  let d=mode.startsWith('d');
  if(mode==='choose'){next(step('moveChoice',p,{id,afterEvent:true}));return}
- if(mode!=='pass'&&!(S.log.at(-1)?.start&&S.log.at(-1).mode===mode))note(faction(p)+'使用 '+id+' 的 '+ops+' Ops 執行'+modeNames[mode]+'。','ops',{p,card:id});
+ if(mode!=='pass'&&!(S.log.at(-1)?.start&&S.log.at(-1).mode===mode))note(faction(p)+'使用 '+id+' 的 '+ops+' Ops 執行'+modeLabel(mode,p)+'。','ops',{p,card:id});
+ if(fieldCost[mode]){
+  if(layoutSites(p,mode,ops).length)next(T('layout',p,{id,mode,ops}));
+  else note('事件結算後已無合適地點，無法執行戰略佈局。','layout');
+  return
+ }
  if(mode==='mobil')doMobil(p,ops);
  if(mode.endsWith('place')){
   let free=p===R&&af('L27')&&!S.round.land&&!d;
@@ -148,6 +256,7 @@ function forceData(t,details=false){
  let mod=0,german=p===B&&af('E09')&&!S.round.german&&att.some(([j,d])=>d.c===B&&rail(j));
  const modifiers=[],adjust=(k,v)=>{mod+=v;if(details&&v)modifiers.push((CARDS[k]?k+' '+cardName(k):'事件')+' '+signed(v))};
  if(t.mod)adjust(id,t.mod);
+ if(own===R&&redTransferBonus(i))adjust('L47',1);
  if(german)adjust('E09',2);
  if(air(t,i))adjust('M16',2);
  if(af('M09')&&offense.some(j=>has(j,p)&&near[j].some(k=>rail(k)&&control(k)===Y)))adjust('M09',-1);
@@ -225,11 +334,15 @@ function fight(t,x=roll(),y=roll(),rerolled=false){
  }
  next(msg(p,label,text,{rolls:[[p,x],[other(p),y]],battleLog:S.log.findLastIndex(l=>l.kind==='battle')}),jobs,step('afterBattle',p,{id,i}))
 }
-const interactive=['gain','damage','coup','battle','support','place','select','split','merge','menu','convertPick','transfer'];
+const interactive=['draft','layout','gain','damage','coup','battle','support','place','select','split','merge','menu','convertPick','transfer'];
 const again=(t,i)=>t.n>1?{...t,n:t.n-1,sites:t.sites.filter(k=>k!==i),used:[...(t.used||[]),i]}:null;
 function options(t=now()){
  let {type,p,c,n,sites,optional}=t,a=[];
  if(type==='menu')return t.list;
+ if(type==='draft'||type==='layout'){
+  const sites=type==='draft'?draftSites(p):layoutSites(p,t.mode,t.ops,t.from);
+  return sites.map(i=>opt(zones[zone(i)]+'・'+name(i),[],i))
+ }
  if(type==='setup')return land.filter(i=>setupOK(i,t)).map(i=>opt(name(i),[],i));
  if(type==='select')a=sites.map(i=>opt(name(i),[...substitute(t.steps,'@',i),again(t,i)],i));
  if(type==='gain'||type==='place'){
@@ -295,6 +408,8 @@ function options(t=now()){
 }
 function choose(index){
  let t=now(),o=options(t)[index];if(!o)throw Error('invalid option '+index);
+ if(t.type==='layout'&&t.mode==='shiftField'&&!t.from){t.from=o.site;return}
+ if(t.type==='draft'||t.type==='layout'){applyField(t,o.site);S.q.shift();run();return}
  if(t.type==='setup'){if(addPoint(o.site,t.p)){t.n--;t.used.push(o.site)}return}
  // 只記錄公開分支，絕不複製手牌選單、私下檢視結果或尚未揭曉的牌。
  if(t.type==='menu'&&!o.card&&!t.label.includes('指定下輪')&&!t.label.includes('確認政變')&&o.steps[0]?.type!=='ops')
@@ -324,7 +439,7 @@ function perform(t){
   case 'advance':S.turn++;startRound();break;
   case 'surrender':surrender();break;
   case 'spent':if(id!=='M33'||!sides.some(q=>S.hand[q].includes(id)))(t.fired&&CARDS[id].once?S.out:S.discard).push(id);break;
-  case 'passDip':S.diplomat=other(p);S.ready=false;note('外交牌背面朝上交給'+faction(S.diplomat)+'。');break;
+  case 'passDip':S.diplomat=other(p);S.ready=false;note('外交牌背面朝上交給'+faction(S.diplomat)+'，不占手牌，下回合翻正。');break;
   case 'discard':discard(p,id);break;
   case 'break':{
    discard(p,id);let v=roll();if(v>=4)cancel(t.trap);
