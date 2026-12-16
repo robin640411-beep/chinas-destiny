@@ -20,7 +20,7 @@ function openLobby(){
  '<div class="lobbyLabel">選擇你的陣營</div><div class="sideChoices" role="group" aria-label="選擇你的陣營">'+sides.map(factionButton).join('')+'</div>'+
  '<div class="levelBar"><b>AI 難度</b><div class="levelChoices" role="group" aria-label="AI 難度">'+levels.map((v,i)=>'<button data-act="level:'+i+'" aria-pressed="false">'+v+'</button>').join('')+'</div></div>'+
  '<p id="levelInfo" aria-live="polite"></p>'+'<div class="startModes">'+btn('begin:solo','開始 AI 對戰','primary startSolo')+btn('watchSetup',icon('eye')+'AI 對 AI 觀戰','sub startWatch')+btn('sim',icon('speed')+'快速模擬','sub startSim')+'</div>'+
- '<div class="lobbyLinks">'+btn('begin:pair','同機雙人')+btn('import','匯入存檔')+btn('rules','遊戲規則')+btn('expansion','新增卡牌')+btn('changelog','更新說明')+'</div>'+
+ '<div class="lobbyLinks">'+btn('info',icon('log')+'對戰資訊','infoLink')+btn('begin:pair','同機雙人')+btn('import','匯入存檔')+btn('rules','遊戲規則')+btn('expansion','新增卡牌')+btn('changelog','更新說明')+'</div>'+
  (live?btn('resume',icon('undo')+' 返回本局','returnGame'):'')+'</div>';
  updateLobby();lobby.scrollTop=0
 }
@@ -79,7 +79,7 @@ function scheduleAI(){
    back=[];storeGame();render();
    if(!cpuTurn()||needsHandoff())ping(S.winner?800:575)
   }catch(e){
-   console.error(e);S=JSON.parse(old);pausedAI=true;render()
+   console.error(e);Archive.failure(e);S=JSON.parse(old);pausedAI=true;render()
   }
  },delay)
 }

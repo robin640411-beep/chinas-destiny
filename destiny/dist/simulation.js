@@ -1,6 +1,7 @@
 'use strict';
 const simulation=(()=>{
  const storageKey='destiny.simulation.wins.v1',api=document.body.dataset.winApi;
+ let full=false,session='',sessionIds=[];
  let ratings={R:1,B:1},limit=10,batchLimit=10,batch=[0,0],running=null,status='',notice='';
  let record,others={},temporary=false,dirty=false,busy=false,timer,urgent=false;
  const pair=()=>'X'+ratings.R+ratings.B;
@@ -106,6 +107,9 @@ const simulation=(()=>{
    b.setAttribute('aria-pressed',String(+value===(key==='limit'?limit:ratings[key])));
    b.disabled=!!running
   }
+  $('#saveReports').disabled=!!running;
+  $('#simReview').disabled=!!running;
+  $('#simReview').textContent=total(batch)?'對戰資訊 · 本次報告':'對戰資訊';
   const button=$('#simToggle');
   button.classList.toggle('sub',!!running);
   button.classList.toggle('primary',!running);
@@ -125,9 +129,11 @@ const simulation=(()=>{
    '<div class="simLine"><span id="simCount"></span><span role="status" id="simProgress"></span></div>'+
    '<div class="simConfig">'+choices('limit','模擬局數',[[1,'1 局'],[10,'10 局'],[100,'100 局'],[0,'連續']])+
    '<button data-act="sim:toggle" id="simToggle" class="primary" disabled>準備中</button></div>'+
+   '<div class="simReview"><label><input type="checkbox" id="saveReports" '+(full?'checked':'')+'> 保留每局完整戰報</label>'+btn('sim:review','對戰資訊','sub','檢視對戰資訊').replace('<button','<button id="simReview"')+'</div>'+
    '<div class="simRow simHeading"><h3>歷史勝率</h3><span>紅方</span><span>藍方</span></div>'+
    row('simPair','目前難度組合')+row('simAll','128 張版合計')+row('simTransfer','120 張轉移版')+row('simPrior','舊版無轉移')+row('simTemporary','舊版臨時佈局')+row('simLegacy','舊版固定戰場')+
-   '<div class="simFoot"><span>僅累計快速模擬的勝場</span><span id="simSaved"></span><button data-act="sim:sync" id="simRetry" hidden>重試</button></div>','simDialog');
+   '<div class="simFoot"><span>舊勝率保留，逐局資料見對戰資訊</span><span id="simSaved"></span><button data-act="sim:sync" id="simRetry" hidden>重試</button></div>','simDialog');
+  $('#saveReports').onchange=e=>{full=e.target.checked};
   D.addEventListener('close',()=>{if(running)stop('已停止')},{once:true});
   const button=$('#simToggle');
   await lock(refresh);
@@ -141,19 +147,23 @@ const simulation=(()=>{
   if(dirty||busy)sync()
  }
  function run(){
-  batchLimit=limit;batch=[0,0];status='模擬中';
+  batchLimit=limit;batch=[0,0];sessionIds=[];session=crypto.getRandomValues(new Uint32Array(3)).join('-');status='模擬中';
   let worker,url,task;
   const key=pair(),config={...ratings};
   const fail=e=>{
    if(running!==task)return;
    console.error(e);stop('模擬中斷，未完局不計')
   };
-  async function complete(winner){
+  async function complete(data){
    if(running!==task||!D.open)return;
+   const winner=data?.game?.winner;
+   if(data?.game?.error){Archive.stage(data);return fail(Error(data.game.error))}
    if(!sides.includes(winner))return fail(Error('未知結果'));
    try{
     await lock(()=>{
      if(running!==task||!D.open)return;
+     data.game.batch=session;
+     Archive.stage(data);sessionIds.push(data.game.id);
      saveWin(key,winner);
      batch[winner===R?0:1]++
     });
@@ -170,12 +180,12 @@ const simulation=(()=>{
    if(url||location.protocol!=='file:')worker=new Worker(url||'sim-worker.js')
   }catch{}finally{if(url)URL.revokeObjectURL(url)}
   if(worker){
-   task={next:()=>worker.postMessage(config),terminate:()=>worker.terminate()};
+   task={next:()=>worker.postMessage({ratings:config,settings:{full}}),terminate:()=>worker.terminate()};
    worker.onmessage=e=>complete(e.data);worker.onerror=fail
   }else{
    // 直接開啟未封裝的原始碼時，部分瀏覽器禁止讀取本機 Worker。
    let tick;
-   task={next:()=>{tick=setTimeout(()=>{try{complete(simulateMatch(config))}catch(e){fail(e)}},0)},terminate:()=>clearTimeout(tick)}
+   task={next:()=>{tick=setTimeout(()=>{try{complete(simulateMatch(config,{full}))}catch(e){fail(e)}},0)},terminate:()=>clearTimeout(tick)}
   }
   running=task;controls();task.next()
  }
@@ -184,6 +194,7 @@ const simulation=(()=>{
   if(key==='sync')return sync();
   if(key==='toggle')return running?stop('已停止'):run();
   if(running)return;
+  if(key==='review')return Insights.open(total(batch)?sessionIds.slice():null);
   if(key==='limit'){limit=+value;if(!total(batch))batchLimit=limit}
   else if(sides.includes(key)&&ratings[key]!==+value){ratings[key]=+value;batchLimit=limit;batch=[0,0];status=''}
   controls()

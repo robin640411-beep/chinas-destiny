@@ -66,8 +66,9 @@ S.turn=5;S.q=[];startRound();assert.equal(S.hand.B.length,10);assert.equal(S.dec
 fresh();S.active=['E17'];assert(scoreStar(38));addPoint(38,B);assert(!scoreStar(38));addPoint(38,B,true,1);checkActive();assert(!af('E17'))
 fresh();S.board[38]=[];addPoint(38,B,true,1);addPoint(38,R,true,6);assert(!control(38));addPoint(38,R,true,1);assert.equal(control(38),R);assert(!canAdd(38,Y))
 fresh();S.round.tries.B=1;S.mob.B=2;assert(canMobil(B,2));S.mob.R=2;assert(!canMobil(B,2));S.mob.B=4;assert(privilege(B,4)&&!privilege(B,2))
-fresh();for(const i of [8,19,20,36])choose(options().findIndex(o=>o.site===i));S.board[20]=[];addPoint(20,R,true,3);addPoint(20,B,true,3);S.q=[msg(R,'end','')];let oldRandom=Math.random;Math.random=()=>0
-doCoup({p:R,i:20,ops:0,a:dice(20)[0].uid,b:dice(20)[1].uid});run();assert.equal(S.alert,4);assert(!has(20,R));assert.equal(control(20),B)
+fresh();for(const i of [8,19,20,36])choose(options().findIndex(o=>o.site===i));S.alert=4;S.board[20]=[];addPoint(20,R,true,3);addPoint(20,B,true,3);S.q=[msg(R,'end','')];let oldRandom=Math.random;Math.random=()=>0
+doCoup({p:R,i:20,ops:0,a:dice(20)[0].uid,b:dice(20)[1].uid});run();assert.equal(S.alert,5);assert(!has(20,R));assert.equal(control(20),B)
+addPoint(20,R,true,3);S.q=[msg(R,'end','')];doCoup({p:R,i:20,ops:1,a:dice(20)[1].uid,b:dice(20)[0].uid});run();assert.equal(S.alert,4);assert.equal(count(20,R),2);assert.equal(control(20),R)
 fresh();S.ar=1;S.q=[turn(R),turn(B)];S.hand.R=['E06'];S.hand.B=['E05'];play(R,'E06','mobil');run();accept();assert(!done('E06'));assert(S.discard.includes('E06'));assert.equal(S.mob.R,0);assert.equal(S.round.tries.R,1)
 fresh();S.ar=1;S.q=[turn(R),turn(B)];S.hand.R=['E24'];S.hand.B=['E05'];play(R,'E24','mobil');run();assert(done('E24'));assert.equal(current(),B);assert.equal(S.round.tries.R,0);choose(1);assert.equal(S.round.tries.R,1);assert(cut('14-20'))
 fresh();S.ar=1;S.q=[turn(R),turn(B)];S.hand.R=['E05'];S.hand.B=['E12'];assert(legalModes(R,'E05').includes('battle'));assert(legalModes(R,'E05').includes('coup'));assert(!legalModes(R,'E05').includes('place'))

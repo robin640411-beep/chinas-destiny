@@ -249,7 +249,7 @@ function eventField(f){
   note(id+' 戰場變更條件已不成立。','layout');return
  }
  const changes=unique(from?[zone(from),z]:[z]).map(k=>({k,n:fieldCount(k),a:stats(k)}));
- S.round.layout.push({p,i,on,event:id,...(from?{from}:{})});
+ S.round.layout.push({p,i,on,event:id,...(from?{from}:{})});track('edit',S.round.layout.at(-1));
  const verb=from?'將'+where(from)+'的戰場移至'+where(i):'在'+where(i)+(on?'建立':'移除')+'實體戰場';
  note(id+'《'+cardName(id)+'》'+verb+'，不消耗 OP。','layout',{p,site:i,...(from?{from}:{})});
  for(const {k,n,a} of changes){

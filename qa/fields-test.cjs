@@ -49,7 +49,12 @@ ready();S.alert=2;addPoint(39,R);addPoint(39,B);S.vp=3;
 assert.equal(decide(now(),2).mode,'establish');
 play(R,'E30','establish');run();pick(39);assert(star(39));assert(coupWarning(39).includes('和平'));
 assert(battleResult(39,6,2).raises);
-doCoup({p:B,i:39,ops:0,a:of(39,B)[0].uid,b:of(39,R)[0].uid});run();assert.equal(S.alert,1);assert.equal(S.winner,R);
+{const rnd=Math.random;try{
+ Math.random=()=>0;
+ doCoup({p:B,i:39,ops:0,a:of(39,B)[0].uid,b:of(39,R)[0].uid});run();assert.equal(S.alert,3);assert(!S.winner);
+ addPoint(39,B);S.alert=2;
+ doCoup({p:B,i:39,ops:2,a:of(39,B)[0].uid,b:of(39,R)[0].uid});run();assert.equal(S.alert,1);assert.equal(S.winner,R)
+}finally{Math.random=rnd}}
 ready();S.alert=2;addPoint(22,R);addPoint(41,R);assert.deepEqual(layoutSites(R,'establish',3),[22]);
 play(R,'E30','establish');run();pick(22);assert(star(22));assert(peace(22));assert(!targets({p:B},22).length);
 assert.equal(stats(2).R.s,1);assert(!effects('M25',R,R,false)[0].sites.includes(22));

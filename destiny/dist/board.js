@@ -35,5 +35,6 @@ const fixed={W:{6:2,13:2,18:3,20:2,31:2,32:1,39:2},Y:{6:1,9:3,14:1,21:1,30:4},B:
 const maxDice={R:40,B:40,W:10,Y:20}, mobil=[null,[2,5,2,1],[2,3],[2,5,2,0],[2,3],[3,5,3,1],[3,3],[3,5,4,2],[4,7]];
 const name=i=>short[i-1], code=i=>('0'+i).slice(-2), unique=a=>[...new Set(a)], sum=a=>a.reduce((n,v)=>n+v,0);
 const deck=e=>Object.keys(CARDS).filter(id=>id[0]===e), cardName=id=>CARDS[id].name.replaceAll('_','・');
-const random=n=>Math.floor(Math.random()*n), roll=()=>random(10);
+const gameRandom=()=>typeof Match==='undefined'?Math.random():Match.random();
+const random=n=>Math.floor(gameRandom()*n), roll=()=>random(10);
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){let j=random(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}

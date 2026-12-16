@@ -69,9 +69,11 @@
    const task=coup(R,[i],0);next(task);
    choose(0);assert.equal(now().text.includes('立即和平終局'),i===33);choose(0);
    assert.equal(control(i),a>1?R:B);
-   assert.equal(S.alert,i===33?1:2);assert.equal(S.winner,i===33?B:null);
+   assert.equal(S.alert,i===33?(a>1?1:3):2);assert.equal(S.winner,i===33&&a>1?B:null);
    if(S.winner)assert.equal(S.q.length,0)
   }
+  reset(5);addPoint(33,R,true,1);addPoint(33,B,true,1);
+  next(coup(R,[33],0));choose(0);choose(0);assert.equal(S.alert,5);assert(!S.winner)
  }finally{Math.random=saveRandom}
  // 事件明定警戒下限者優先於通則。
  for(let id of ['L14','L36']){reset();next(playEvent(B,id));resolveAll();assert.equal(S.alert,2);assert(!S.winner)}

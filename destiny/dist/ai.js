@@ -13,7 +13,7 @@ function decide(t=now(),level=S.ai?.level??1){
  function best(list,score,jitter=noise){
   let ix=-1,hi=-Infinity;
   for(let i=0;i<list.length;i++){
-   let v=score(list[i],i)+(Math.random()-.5)*jitter;
+   let v=score(list[i],i)+(gameRandom()-.5)*jitter;
    if(v>hi){hi=v;ix=i}
   }
   if(ix<0)throw Error('找不到合法決策 '+t.type);
@@ -220,11 +220,6 @@ function decide(t=now(),level=S.ai?.level??1){
   return sign*(Math.min(d.n,n)*.68+.15*weight(i))+
    (killed?swing(i,changed(i,null,d.c))+surrenderDelta(i,null,d.c)+anchorLockBonus(i,d.c,true)+sign*.48*weight(i):0)
  }
- function risk(i){
-  if(!star(i))return 0;
-  if(S.alert===2)return safeLead?1000:-1000;
-  return (safeLead?.55:-1.55)*(S.alert===3?2.2:1)*importance
- }
  function coupValue(u){
   const {i,ops,safe}=u,a=dieAt(i,u.a),b=dieAt(i,u.b);
   let margin=a.n+ops-b.n+(p===R&&b.c===Y&&af('M25')?1:0)-(i===30&&p===R&&af('L11')?2:0)-(b.c===R&&af('E18')?2:0);
@@ -232,7 +227,9 @@ function decide(t=now(),level=S.ai?.level??1){
   for(let x=0;x<10;x++)chance+=Math.max(0,Math.min(10,x+margin))/100;
   const gain=swing(i,changed(i,p,b.c))+surrenderDelta(i,p,b.c)+anchorLockBonus(i,b.c,true)+
    b.n*(b.c===q?1.47:.88)+.55-(i<40&&af('M31')&&b.c===q?1.75:0);
-  return risk(i)+chance*gain+(safe?0:(1-chance)*harm(i,a,6))+.25
+  const winAlert=!star(i)?0:S.alert===2?(safeLead?(chance>=.45?920:20):-1000):(safeLead?.65:-1.65)*(S.alert===3?2.2:1)*importance;
+  const failAlert=!star(i)||S.alert>=5?0:(safeLead?-1.1:1.45)*(S.alert===2?2.4:1)*importance;
+  return chance*(gain+winAlert)+(1-chance)*((safe?0:harm(i,a,6))+failAlert)+.25
  }
  // 支援只新增不撤回。每一步以同一組合法性檢查和戰力修正比較。
  function reinforce(u){

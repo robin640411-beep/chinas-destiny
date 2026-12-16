@@ -131,7 +131,7 @@ function applyField(t,i){
   const from=t.from,cost=layoutCost(mode,p);
   if(!from)throw Error('尚未選擇移出地');
   const changes=unique([zone(from),z]).map(k=>({k,n:fieldCount(k),a:stats(k)}));
-  (S.round.layout??=[]).push({p,i,from,on:true});
+  (S.round.layout??=[]).push({p,i,from,on:true});track('edit',S.round.layout.at(-1));
   note(faction(p)+'花費 '+cost+' OP 執行戰略轉移，將'+zones[zone(from)]+'・'+code(from)+' '+name(from)+'的戰場永久移至'+site+'。兩地兵力不變，不立即計分。'+
    (ops>cost?'剩餘 '+(ops-cost)+' OP 放棄。':''),'layout',{p,site:i,from});
   for(const {k,n,a} of changes){
@@ -142,7 +142,7 @@ function applyField(t,i){
   return
  }
  const on=mode==='establish',a=stats(z),before=fieldCount(z);
- (S.round.layout??=[]).push({p,i,on});
+ (S.round.layout??=[]).push({p,i,on});track('edit',S.round.layout.at(-1));
  const b=stats(z),after=fieldCount(z);
  note(faction(p)+'花費 '+fieldCost[mode]+' OP，在'+site+(on?'永久建立':'永久移除')+'戰場。'+
   zones[z]+'戰場 '+before+' → '+after+' 格。'+
@@ -194,18 +194,21 @@ function coupPairs({p,sites=land,target='RBYW',forced,safe,ignore=false}){
 }
 function coupWarning(i){
  if(!star(i))return '';
- return S.alert===2?'無論成敗，警戒 2 → 1，立即和平終局。'+(S.vp?'目前國運領先的':'目前平手，持外交牌的')+faction(leader())+'將獲勝。':'★ 戰場政變無論成敗，警戒 '+S.alert+' → '+(S.alert-1)+'。'
+ return S.alert===2?'政變成功時警戒 2 → 1，立即和平終局（'+(S.vp?'目前國運領先的':'目前平手，持外交牌的')+faction(leader())+'獲勝）；失敗（含平手）則警戒 2 → 3。':
+  '★ 戰場政變成功時警戒 '+S.alert+' → '+(S.alert-1)+'；失敗（含平手）則'+(S.alert<5?'警戒 '+S.alert+' → '+(S.alert+1):'警戒維持 5')+'。'
 }
 function doCoup(t){
  const {p,i,ops,safe}=t,a=dieAt(i,t.a),b=dieAt(i,t.b);
  if(!a||!b)return;
  if(i<40&&af('M31')&&b.c===other(p)&&!S.round.m31Paid){S.round.m31Paid=true;vp(p,-1,'違反抗日民族統一戰線，');if(S.winner)return}
  let x=roll(),y=roll(),bonus=ops+(p===R&&b.c===Y&&af('M25')?1:0)-(i===30&&p===R&&af('L11')?2:0),def=b.c===R&&af('E18')?2:0;
- let A=x+a.n+bonus,D=y+b.n+def;
- let label=name(i)+(A>D?'政變成功':'政變失敗');
- let text=faction(p)+'以'+dieText(a)+' ＋ d10 擲出 '+x+' ＋ '+ops+' Ops'+(bonus!==ops?'，修正 '+signed(bonus-ops):'')+' ＝ '+A+'。目標'+dieText(b)+' ＋ d10 擲出 '+y+(def?'，修正 '+signed(def):'')+' ＝ '+D+'。'+(A>D?'目標改為'+color[p]+'骰。':(A===D?'平手算失敗。':'')+(safe?'事件保護，保留發動骰。':'撤除發動骰。'))+(star(i)?' 戰場政變，警戒下降 1 格。':'');
- note(where(i)+(A>D?' 政變成功。':' 政變失敗。')+text,'coup',{p});
- next(A>D?step('convert',p,{i,uid:b.uid,c:p}):!safe&&step('pull',p,{i,uid:a.uid}),star(i)&&alarm(-1,1,name(i)+'戰場政變'),msg(p,label,text,{rolls:[[p,x],[other(p),y]]}))
+ let A=x+a.n+bonus,D=y+b.n+def,ok=A>D;
+ let label=name(i)+(ok?'政變成功':'政變失敗');
+ let alertText=!star(i)?'':ok?' 戰場政變成功，警戒下降 1 格。':S.alert<5?' 戰場政變失敗，警戒上升 1 格。':' 戰場政變失敗，警戒維持 5。';
+ let text=faction(p)+'以'+dieText(a)+' ＋ d10 擲出 '+x+' ＋ '+ops+' Ops'+(bonus!==ops?'，修正 '+signed(bonus-ops):'')+' ＝ '+A+'。目標'+dieText(b)+' ＋ d10 擲出 '+y+(def?'，修正 '+signed(def):'')+' ＝ '+D+'。'+(ok?'目標改為'+color[p]+'骰。':(A===D?'平手算失敗。':'')+(safe?'事件保護，保留發動骰。':'撤除發動骰。'))+alertText;
+ track('coup',t,x,y,A,D);
+ note(where(i)+(ok?' 政變成功。':' 政變失敗。')+text,'coup',{p});
+ next(ok?step('convert',p,{i,uid:b.uid,c:p}):!safe&&step('pull',p,{i,uid:a.uid}),star(i)&&alarm(ok?-1:1,1,name(i)+'戰場政變'+(ok?'成功':'失敗')),msg(p,label,text,{rolls:[[p,x],[other(p),y]]}))
 }
 function targets(t,i){
  let {p}=t,blockY=p===B&&af('E27')&&i<20;
@@ -322,7 +325,7 @@ function fight(t,x=roll(),y=roll(),rerolled=false){
  }
  if(!res)text+=' 雙方均無戰功。';
  if(res<0&&!sides.includes(vs))text+=' 中立守軍不計戰功。';
- record.effect=text.trim();
+ record.effect=text.trim();track('fight',t,record,res,f);
  note(brief+units+calc+text,'battle',{p,battle:record});
  text=calc+record.tier+'。'+text;
  if(res>0){merit(p);if(id==='E20'&&res===2||id==='M15')vp(p,1);if(id==='L33')vp(p,2)}
@@ -453,13 +456,13 @@ function perform(t){
    const cost=t.cost?'支付 '+t.cost+' Ops'+(t.aid?'（含'+name(t.aid)+'外援 1 點）':'')+'，剩 '+t.left+' Ops，':'';
    changeAt(i,cost+(fresh?'新增':'增援')+color[c]+'骰 '+(t.newDie?n:1)+' 點',()=>{
     if(addPoint(i,c,!!t.newDie,t.newDie?n:1,uid)&&!t.newDie&&n>1)next({...t,n:n-1})
-   },'place');
+   },'place');track('unit',t);
    break
   }
-  case 'reduce':if(d)changeAt(i,(t.loss?faction(p)+t.loss+'，':'')+dieText(d)+' 扣 1 點'+(d.n===1?'並移除':''),()=>lose(i,d),'loss');break;
+  case 'reduce':if(d)changeAt(i,(t.loss?faction(p)+t.loss+'，':'')+dieText(d)+' 扣 1 點'+(d.n===1?'並移除':''),()=>{lose(i,d);track('unit',t,1)},'loss');break;
   case 'pull':if(d)changeAt(i,'移除'+dieText(d),()=>lose(i,d,6),'loss');break;
   case 'convert':if(d&&d.c!==c&&!needPool(t,c,i))changeAt(i,dieText(d)+' 改為'+color[c]+d.n,()=>{d.c=c},'convert');break;
-  case 'split':if(d&&room(i)&&d.n>t.j&&!needPool(t,p,i))changeAt(i,'拆分'+dieText(d),()=>{d.n-=t.j;addPoint(i,p,true,t.j)});break;
+  case 'split':if(d&&room(i)&&d.n>t.j&&!needPool(t,p,i))changeAt(i,'拆分'+dieText(d),()=>{d.n-=t.j;addPoint(i,p,true,t.j);track('unit',t)});break;
   case 'merge':{
    let total=power(i,c);
    if(total<=6&&count(i,c)>1)changeAt(i,'合併'+color[c]+'骰',()=>{S.board[i]=dice(i).filter(d=>d.c!==c);addPoint(i,c,true,total)});break

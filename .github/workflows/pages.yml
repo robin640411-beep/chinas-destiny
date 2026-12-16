@@ -35,6 +35,7 @@ jobs:
           node qa/ai-events.cjs
           node qa/longterm-ai-test.cjs
           node qa/simulation-test.cjs
+          node qa/matches-test.cjs 18
           node qa/ai-test.cjs 24
 
       - name: Configure Pages

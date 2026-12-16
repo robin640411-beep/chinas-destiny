@@ -1,5 +1,6 @@
 'use strict';
 let S;
+const track=(key,...args)=>{if(S.match)Match.hooks[key](...args)};
 const T=(type,p,data={})=>({type,p,...data}), now=()=>S.q[0], next=(...a)=>S.q.unshift(...a.flat(Infinity).filter(Boolean));
 // 戰報只保存已公開的結果。每次出牌建立起點，換手分配傷亡仍屬於同一次行動。
 const note=(msg,kind='',data={})=>{S.log.push({t:S.turn,a:S.ar,msg,...(kind?{kind}:{}),...data})};
@@ -42,16 +43,18 @@ function diceControl(units){
 }
 // 舊局繼續使用原牌組，避免讀檔後中途混入擴充。
 const gameDeck=e=>deck(e).filter(id=>S.expansion===8||!isExpansion(id));
-function fresh(){
+function fresh(seed){
  S={version:1,expansion:8,fields:[],pastLayouts:[],turn:1,ar:-1,board:Array.from({length:42},()=>[]),vp:0,alert:5,merit:{R:0,B:0},mob:{R:0,B:0},
- hand:{R:[],B:[]},deck:shuffle(deck('E')),discard:[],out:[],active:[],fired:[],diplomat:R,ready:true,log:[],q:[],heads:{},uid:0,winner:null,force:{},round:{},moved:[]};
+ hand:{R:[],B:[]},deck:[],discard:[],out:[],active:[],fired:[],diplomat:R,ready:true,log:[],q:[],heads:{},uid:0,winner:null,force:{},round:{},moved:[]};
+ if(typeof Match!=='undefined')Match.begin(seed);
+ S.deck=shuffle(deck('E'));
  for(const c in fixed)for(const i in fixed[c])dice(i).push({c,n:fixed[c][i],uid:++S.uid});
  startRound();next(draftOrder.map(p=>T('draft',p)),T('setup',R,{n:7,used:[]}),T('setup',B,{n:6,used:[]}));S.ar=-1;
  note('1927 年開局，雙方各抽 8 張，紅方另持美蘇外交牌，不計入手牌上限。固定部署 24 顆骰。先由紅、藍、紅、藍各選一區的戰場，再由紅方分配 7 點、藍方分配 6 點。');return S
 }
 function draw(p){
  if(!S.deck.length){S.deck=shuffle(S.discard);S.discard=[];note('棄牌堆洗回牌庫。')}
- if(S.deck.length)S.hand[p].push(S.deck.pop())
+ if(S.deck.length){const id=S.deck.pop();S.hand[p].push(id);track('draw',p,id)}
 }
 function startRound(){
  // 只重置本回合的行動額度。舊存檔若有當回合佈局，也從讀檔時的盤面延續。
@@ -81,13 +84,14 @@ function win(p,reason){if(S.winner)return;S.winner=p;S.reason=reason;S.q=[];note
 function leader(tie=S.diplomat){return S.vp>0?R:S.vp<0?B:tie}
 function vp(p,n,why=''){
  if(S.winner||!n)return;
- S.vp+=(p===R?n:-n);note(why+faction(p)+' '+signed(n)+' VP，'+vpText()+'。','score');
+ S.vp+=(p===R?n:-n);track('vp');note(why+faction(p)+' '+signed(n)+' VP，'+vpText()+'。','score');
  if(Math.abs(S.vp)>=20)win(leader(),'天命國運達 20 VP')
 }
 function alertBy(n,min=1,why=''){
  if(S.winner)return '';
  const old=S.alert;
  S.alert=Math.min(5,Math.max(min,old+n));
+ track('alert',old,why);
  const changed=zones.filter((_,z)=>pausedZone(z,old)!==pausedZone(z));
  let line=(why?why+'，':'')+'大局警戒 '+(old===S.alert?'維持 '+old:old+' → '+S.alert)+'。';
  if(S.alert===1)line+=S.vp===0?'國運平手，由持有外交牌的'+faction(S.diplomat)+'獲勝。':'依當下國運判定勝負。';
@@ -121,6 +125,7 @@ function stats(z,preview=null){
 function score(z,instant=false){
  const a=stats(z),d=a.R.pts-a.B.pts;
  const line=zones[z]+'計分　'+(fieldCount(z)?'':'無戰場，只計在場。')+sides.map(p=>faction(p)+'控制 '+a[p].n+' 格，'+a[p].label+' '+(a[p].pts-a[p].s)+' ＋ 戰場 '+a[p].s+' ＝ '+a[p].pts+' 分').join(' ／ ');note(line+'。'+(d?'':'雙方同分，國運不變。'),'score');
+ track('score',z,a,d);
  const total=sides.find(p=>a[p].rank===3);
  if(instant&&total)win(total,'華東全面控制');else vp(d<0?B:R,Math.abs(d));
  return line
@@ -143,6 +148,7 @@ function finishRound(){
   for(let z=0;z<4&&!S.winner;z++){S.finalLedger.lines.push(stats(z));score(z)}
   vp(S.diplomat,1,'持有外交牌，');win(leader(R),'1949 年終局計分');return
  }
+ track('snapshot');
  const info='戰功　紅 '+r+' ／ 藍 '+b+'。'+(truce||'大局警戒維持 '+S.alert+'。');
  next(msg(R,'第 '+S.turn+' 回合結束',info+(S.turn===4?' 1945 年日本投降。東北撤除黃骰，關內每顆換成藍 1，台灣接收藍 3。':'')),S.turn===4&&step('surrender',B),step('advance',R))
 }
@@ -169,7 +175,7 @@ function resolve(){
  beginReport('頭條揭曉　'+results,null,'頭條新聞');
  S.log.at(-1).revealed=list.map(p=>S.heads[p]);
  note('只執行事件，依印製點數由高至低，同點紅方優先。'+list.map(p=>{let id=S.heads[p];return faction(p)+' '+id+'《'+cardName(id)+'》'+(scoring(id)?'計分牌':CARDS[id].ops+' Ops')}).join(' → '),'order');
- if(S.heads.B==='E13'&&S.heads.R){S.discard.push(S.heads.R);list=[B];results+='。中統破獲地下電台，取消紅方頭條。';note('紅方頭條取消。')}
+ if(S.heads.B==='E13'&&S.heads.R){track('cancel',S.heads.R,R);S.discard.push(S.heads.R);list=[B];results+='。中統破獲地下電台，取消紅方頭條。';note('紅方頭條取消。')}
  next(msg(list[0]||R,'頭條揭曉',results,{cards:order.map(p=>S.heads[p]).filter(Boolean)}),list.map(p=>playEvent(p,S.heads[p],true)),T('beginAR',R))
 }
 function effective(p,id){
@@ -220,6 +226,7 @@ function play(p,id,mode,first=false){
  if(id==='C00'&&(now()?.type!=='turn'||current()!==p||!legalHand(now()).includes(id)||!legalModes(p,id).includes(mode)))throw Error('外交牌目前不可如此使用');
  if(fieldCost[mode]&&(now()?.type!=='turn'||current()!==p||!legalHand(now()).includes(id)||!legalModes(p,id).includes(mode)))throw Error('不合法的戰略佈局');
  const head=now().type==='headline',n=effective(p,id),pure=S.force[p]===id||S.round.stuck[p],force=mustEvent(p,id)&&!pure;
+ track('play',p,id,mode,head);
  S.round.m31Paid=false;
  S.q.shift();if(id!=='C00')removeCard(S.hand[p],id);
  if(head){if(S.force[p]===id)delete S.force[p];S.heads[p]=id;return}
@@ -254,7 +261,7 @@ function doEvent(t){
   const why=id==='M39'&&era()!==2?(star(27)?'上海已有實體戰場':'華東本回合禁止立星'):id==='L47'?'藍方同時控制延安和太行':'';
   note(id+'《'+cardName(id)+'》'+(why?'因'+why+'，':'')+'事件失效，進入棄牌堆。','event');S.discard.push(id);return
  }
- note(faction(actor)+(head?'執行頭條':'結算')+(c.col===Y?'日軍事件':scoring(id)?'計分':'事件')+' '+id+'《'+cardName(id)+'》。'+(c.stay?'持續駐場。':''),'event',{card:id,p:actor});S.fired.push(id);
+ note(faction(actor)+(head?'執行頭條':'結算')+(c.col===Y?'日軍事件':scoring(id)?'計分':'事件')+' '+id+'《'+cardName(id)+'》。'+(c.stay?'持續駐場。':''),'event',{card:id,p:actor});S.fired.push(id);track('fire');
  if(c.stay)S.active.push(id);
  if(id==='L24'||id==='L33')cancel('L46');
  if(scoring(id)){S.out.push(id);let z=Number(id.slice(1))-1;let info=score(z,id==='L03');next(msg(p,cardName(id),info,{cards:[id]}));return}
@@ -276,6 +283,7 @@ function handleTurn(t){
 function run(){
  for(let i=0;i<500&&!S.winner;i++){
   checkActive();let t=now();if(!t)throw Error('missing task');
+  track('step',t);
   if(t.type==='turn'){if(handleTurn(t))continue;break}
   if(t.type==='headline'&&!legalHand(t).length){S.q.shift();continue}
   if(['headline','setup','message','extra'].includes(t.type))break;

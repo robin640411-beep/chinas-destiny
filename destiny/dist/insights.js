@@ -1,0 +1,372 @@
+'use strict';
+const Insights=(()=>{
+ const tabs=['戰績總覽','局勢演變','卡牌研究','策略分析','戰區分析','軍事分析','歷史對局'];
+ const modes={pair:'同機雙人',solo:'玩家對 AI',watch:'AI 觀戰',fast:'快速模擬'};
+ const actions={place:'增兵',battle:'聯合會戰',coup:'政變',mobil:'政經動員',establish:'建立戰場',revoke:'移除戰場',shiftField:'戰略轉移',dplace:'外交放點',dcoup:'外交政變',pass:'放棄點數'};
+ const tags={direct:'主動',forced:'強制',head:'頭條',chain:'連鎖'};
+ const esc=x=>String(x??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+ const date=ms=>new Date(ms+28800000).toISOString().slice(0,16).replace('T',' ');
+ const day=ms=>date(ms).slice(0,10);
+ const rank=x=>levels[x]||'玩家';
+ const pct=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
+ const mean=(n,d)=>d?(n/d).toFixed(2):'—';
+ const seconds=ms=>ms<1000?Math.round(ms)+' 毫秒':ms<60000?(ms/1000).toFixed(1)+' 秒':Math.floor(ms/60000)+' 分 '+Math.floor(ms/1000%60)+' 秒';
+ const score=v=>v?color[v>0?R:B]+' +'+Math.abs(v):'平手';
+ const matchReason=g=>g.reason?.includes('留有計分牌')?'計分牌留手':g.reason;
+ const hue=p=>'<b class="txt'+p+'">'+(color[p]||'無')+'</b>';
+ const plus=(o,k,d=1)=>o[k]=(o[k]||0)+d;
+ const row=(o,k)=>o[k]??={};
+ const grouped=(o,k,w)=>{let a=row(o,k);plus(a,'n');plus(a,w)};
+ const total=(a,fn)=>a.reduce((s,v)=>s+fn(v),0);
+ const label=id=>id+' '+cardName(id);
+ const choice=(id,items,value)=>'<select aria-label="'+esc(id)+'" data-filter="'+id+'">'+items.map(([k,v])=>'<option value="'+esc(k)+'" '+(String(value)===String(k)?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select>';
+ const button=(key,txt,cls='')=>'<button class="miBtn '+cls+'" data-mi="'+esc(key)+'">'+esc(txt)+'</button>';
+ const note=txt=>'<p class="miNote">'+esc(txt)+'</p>';
+ const section=(s,body)=>'<section class="miBlock"><h3>'+esc(s)+'</h3>'+body+'</section>';
+ const table=(headers,rows,cls='')=>'<div class="miScroll"><table class="'+cls+'"><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+(x??0)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+ const metrics=a=>'<div class="miMetrics">'+a.map(([k,v,c])=>'<div><small>'+esc(k)+'</small><strong class="'+(c||'')+'">'+esc(v)+'</strong></div>').join('')+'</div>';
+ const legend=()=>'<span class="miLegend"><i></i>紅方 <i></i>藍方</span>';
+ const valid=m=>m?.v===1&&/^[a-f0-9]{32}$/.test(m.id)&&Number.isSafeInteger(m.start)&&Number.isSafeInteger(m.rng)&&['moves','plays','draws','battles','coups','alerts','scores','edits','rounds'].every(k=>Array.isArray(m[k]));
+ let tab=0,chart='vp',heat='draft',pin=0,page=0,query='',order='draw',focus='',cardSide='',batch,filters={},data,serial=0,selected='';
+ const empty=()=>({n:0,list:[],victory:{},groups:{},versions:{},rounds:[],cards:{},special:{},actions:{R:{},B:{}},
+  sites:Array.from({length:40},()=>({})),zones:zones.map(()=>({})),army:{R:{},B:{}},alerts:{},alertRounds:{}, totalActions:0});
+ const point=(r,key,k)=>key==='vp'?r.vp:key==='alert'?r.alert:key==='land'?r.sites.split(sides[k]).length-1:key==='star'?r.fields.filter(i=>r.sites[i-1]===sides[k]).length:r[key][k];
+ function collect(d,g){
+  const {winner:w,mode,rating,turn,ar,end,id,reason,vp,behind,full,rules,ai,batch}=g;
+  d.list.push({id,end,mode,rating,turn,ar,reason,vp,winner:w,behind,full,rules,ai,batch,partial:g.partial});
+  if(!w)return;
+  d.n++;plus(d,w);plus(d,'turn',turn);plus(d,'margin',Math.abs(vp));plus(d,'time',Math.max(0,end-g.start));
+  if(behind>0)plus(d,'rev');if(reason!=='1949 年終局計分')plus(d,'early');
+  grouped(d.victory,matchReason(g),w);grouped(d.groups,mode+'|'+rating.join('|'),w);
+  grouped(d.versions,rules+' ／ '+(mode==='pair'?'玩家':ai),w);
+  if(g.partial)plus(d,'partial');
+  d.totalActions+=g.actions;
+  for(const r of g.rounds){
+   const a=row(d.rounds,r.t);plus(a,'n');
+   if(r.t<turn&&r.vp){plus(a,'eligible');if((r.vp>0?R:B)===w)plus(a,'led')}
+   for(const key of ['vp','alert','land','star','mob','power','merit'])for(const [k,p] of sides.entries())plus(a,key+p,point(r,key,k));
+   plus(a,'dip'+r.dip);plus(a,'dipWin',+(w===r.dip));
+   for(const i of land){const s=d.sites[i];plus(s,'samples');plus(s,r.sites[i-1]);if(r.sites[i-1]===w)plus(s,'winner')}
+   r.z.forEach(([fields,red,blue],z)=>{
+    const a=d.zones[z];plus(a,'n');plus(a,'fields',fields);
+    if(!fields)plus(a,'zero');
+    if(red===3||blue===3)plus(a,'full');
+    if(red>=2||blue>=2){plus(a,'strong');if((red>=2?R:B)===w)plus(a,'won')}
+   })
+  }
+  for(const [z,v] of g.scores){plus(d.zones[z],'scored');plus(d.zones[z],'net',v)}
+  for(const f of g.draft)plus(d.sites[f.i],'draft');
+  const voids=new Set();
+  for(const [,p,i,on,from,event,n,m] of g.edits){
+   if(from){plus(d.sites[from],'from');plus(d.sites[i],'to')}
+   else plus(d.sites[i],on?'add':'drop');
+   if(event)plus(d.special,event+(from?'move':on?'add':'drop'));
+   const z=zone(i),lost=from?zone(from):z;
+   if((from?m:n)===0){plus(d.zones[lost],'cleared');voids.add(lost)}
+   if(on&&voids.delete(z))plus(d.zones[z],'rebuilt')
+  }
+  for(const [key,value] of Object.entries(g.special))plus(d.special,key,value);
+  const cards=d.cards,allow=p=>!cardSide||p===cardSide;
+  const held=new Set();
+  for(const [id,p] of g.draws)if(allow(p)){plus(row(cards,id),'draw');held.add(p+id)}
+  for(const key of held){const a=row(cards,key.slice(1));plus(a,'held');if(w===key[0])plus(a,'heldWon')}
+  for(const [id,p,type] of g.plays)if(allow(p)){
+   const a=row(cards,id);plus(a,'played');if(type==='head')plus(a,'head');
+   if(type!=='event'&&type!=='head')plus(a,'ops');if(type==='mobil')plus(a,'mobil')
+  }
+  for(const [id,p,mode,invest,cost,delta,controlDelta,mapDelta,source,kind,fired,effect,before,t,ar,preMap] of g.moves){
+   if(mode==='event'){
+    if(id==='M39'){plus(d.special,'M39try');if(!fired)plus(d.special,'M39fail')}
+    if(!allow(source))continue;
+    const a=row(cards,id);if(kind!=='head')plus(a,kind);
+    if(!fired){plus(a,'failed');continue}
+    plus(a,'fired');plus(a,'effective',effect);plus(a,'won',+(w===p));plus(a,'sourceWin',+(w===source));
+    plus(a,'vp',delta);plus(a,'map',mapDelta);
+    const lead=before*(p===R?1:-1),context=lead>0?'ahead':lead<0?'behind':'tie';
+    plus(a,context);plus(a,context+'Win',+(p===w));plus(a,'lead',lead);plus(a,'preMap',preMap*(p===R?1:-1));
+   }else{
+    const a=row(d.actions[p],mode);plus(a,'n');plus(a,'invest',invest);plus(a,'cost',cost);
+    plus(a,'vp',delta);plus(a,'land',controlDelta);plus(a,'map',mapDelta);
+    if(mode==='mobil'&&g.plays.some(x=>x[0]===id&&x[1]===p&&x[2]==='choose')&&allow(p))plus(row(cards,id),'mobil')
+   }
+  }
+  for(const b of g.battles){
+   const a=d.army[b.p];plus(a,'n');plus(a,'won',+(b.res>0));plus(a,'tie',+(b.res===0));plus(d.sites[b.i],'battle');
+   for(const j of [0,1]){
+    plus(a,'force'+j,b.total[j]);plus(a,'roll'+j,b.roll[j]);plus(a,'mod'+j,b.mod[j]);plus(a,'loss'+j,b.loss?.[j]||0);
+    plus(a,'support'+j,total(b.support[j],v=>v[1]));
+    for(const [i,n] of b.support[j])if(d.sites[i])plus(d.sites[i],'support',n)
+   }
+   if(b.power[0]!==b.power[1]){plus(a,'unequal');if((b.power[0]-b.power[1])*b.res<0)plus(a,'upset')}
+   if(b.after!==undefined&&b.before!==b.after)plus(a,'flip')
+  }
+  for(const c of g.coups){
+   const a=d.army[c.p];plus(a,'coup');if(c.A>c.D)plus(a,'success');if(c.star)plus(a,'star');
+   if(c.before!==c.after)plus(a,'change');if(c.i<=39)plus(d.sites[c.i],'coup')
+  }
+  let reached=false;
+  for(const [old,n,cause,p,v,step,changeTurn] of g.alerts){
+   const a=row(d.alerts,cause),lead=p?v*(p===R?1:-1):0;
+   const byTurn=row(d.alertRounds,changeTurn);
+   plus(byTurn,n>old?'up':'down');plus(byTurn,'steps',n-old);
+   plus(a,n>old?'up':'down');
+   if(n<old&&lead>0)plus(a,'ahead');if(n>old&&lead<0)plus(a,'behind');
+   if(n===2&&!reached){reached=true;plus(d,'at2');plus(d,'left',g.actions-step)}
+   if(n===1&&p){plus(d,'trigger');if(p===w)plus(d,'triggerWin')}
+  }
+ }
+
+ const groupTable=(groups,fn=k=>k)=>table(['分類','局數','紅勝','藍勝','紅方勝率','藍方勝率','占比'],Object.entries(groups).sort((a,b)=>b[1].n-a[1].n).map(([k,a])=>[esc(fn(k)),a.n,a.R,a.B,pct(a.R||0,a.n),pct(a.B||0,a.n),pct(a.n,data.n)]));
+ const sidePair=(a,b)=>rank(a)+' ／ '+rank(b);
+ function overview(d){
+  const n=d.n;
+  return '<div class="miDuel"><div><span>紅方勝率</span><strong>'+pct(d.R||0,n)+'</strong><span>'+ (d.R||0)+' 勝</span></div><b>'+n+' 局完賽</b><div><span>藍方勝率</span><strong>'+pct(d.B||0,n)+'</strong><span>'+(d.B||0)+' 勝</span></div></div>'+
+   '<div class="miBar"><i style="width:'+100*(d.R||0)/n+'%"></i></div>'+
+   metrics([['平均結束回合',mean(d.turn,n)],['終局平均分差',mean(d.margin,n)+' VP'],['逆轉勝',pct(d.rev||0,n)],['提前結束',pct(d.early||0,n)],['平均經過時間',seconds(d.time/n)]])+
+   note('逆轉勝指勝方曾在國運落後。提前結束指未以第七回合四區總計分結束。時間包括暫停，快速模擬記錄運算耗時。')+
+   section('勝利方式',groupTable(d.victory))+
+   section('對戰模式與難度',groupTable(d.groups,k=>{const [m,a,b]=k.split('|');return modes[m]+' · '+sidePair(+a,+b)}))+
+   section('規則與 AI 版本',groupTable(d.versions))+note('同一組合連續試局可用來比較版本。玩家選邊、難度或樣本量不同時，請分組解讀。')
+ }
+ const chartNames={vp:'國運 VP',alert:'大局警戒',land:'控制地點',star:'控制實體戰場',power:'兵力點數',mob:'政經動員',merit:'軍事戰功'};
+ function timeline(d){
+  const series=d.rounds.filter(Boolean),duo=!['vp','alert'].includes(chart);
+  const values=series.map(a=>(duo?sides:[R]).map(p=>a[chart+p]/a.n));
+  const min=Math.min(0,...values.flat().map(Math.floor)),max=Math.max(1,...values.flat().map(Math.ceil));
+  const small=D.clientWidth<610,width=small?382:750,right=width-24,x=i=>50+i*(right-50)/6,y=n=>170-(n-min)*146/(max-min);
+  const grids=Array.from({length:5},(_,k)=>min+(max-min)*k/4).map(n=>'<path d="M43 '+y(n)+' H'+right+'" stroke="#c9d7e028"/><text x="36" y="'+(y(n)+5)+'" text-anchor="end">'+(+n.toFixed(1))+'</text>').join('');
+  const line=(k,c)=>'<polyline fill="none" stroke="'+c+'" stroke-width="3" points="'+values.map((v,i)=>[x(i),y(v[k])].join(',')).join(' ')+'"/>'+
+   values.map((v,i)=>'<circle fill="'+c+'" stroke="#1b2630" stroke-width="1.5" cx="'+x(i)+'" cy="'+y(v[k])+'" r="5"><title>T'+(i+1)+'　'+v[k].toFixed(2)+'</title></circle>').join('');
+  const svg='<svg class="miTrend" viewBox="0 0 '+width+' 213" role="img" aria-label="'+chartNames[chart]+'變化">'+grids+(chart==='vp'?'<path d="M43 '+y(0)+'H'+right+'" stroke="#e6cf9b88"/>':'')+
+   (duo?line(0,'#fa8880')+line(1,'#80bdfd'):line(0,'#f1c774'))+range(1,7).map(i=>'<text x="'+x(i-1)+'" y="199" text-anchor="middle">T'+i+'</text>').join('')+'</svg>';
+  return '<div class="miLine">'+choice('曲線',Object.entries(chartNames),chart)+(duo?legend():note(chart==='vp'?'正值為紅方領先，負值為藍方領先。':'警戒值越低，越接近全面和平停戰。'))+'</div><div class="miScroll">'+svg+'</div>'+
+   table(['回合','樣本','平均國運','警戒','控制格','戰場','兵力','動員','戰功','紅持外交牌','持牌勝率','領先勝率','領先樣本'],
+   d.rounds.map((a,i)=>['T'+i,a.n,mean(a.vpR,a.n),mean(a.alertR,a.n),...['land','star','power','mob','merit'].map(k=>sides.map(p=>mean(a[k+p],a.n)).join(' / ')),pct(a.dipR||0,a.n),pct(a.dipWin||0,a.n),pct(a.led||0,a.eligible),a.eligible]).filter(Boolean))+
+   note('成對數字依紅／藍排列。每局僅計實際進入的回合，末回合取終局盤面。領先勝率排除平手及已結束的對局，避免把終局結果當成預測。')
+ }
+ function cards(d){
+  const a=d.cards,s=d.special;
+  const ids=Object.keys(CARDS).filter(id=>label(id).toLowerCase().includes(query.toLowerCase())).sort((x,y)=>(a[y]?.[order]||0)-(a[x]?.[order]||0)||x.localeCompare(y));
+  const specials=[['E37','建立 '+(s.E37add||0)+' · 轉移 '+(s.E37move||0)],['E38','拆骰 '+(s.E38split||0)+' · 轉移 '+(s.E38move||0)+' · 撤星 '+(s.E38drop||0)],
+   ['M39','進駐 '+(s.M39entry||0)+' 次（'+pct(s.M39entry||0,s.M39try)+'） · 失效率 '+pct(s.M39fail||0,s.M39try)],['M40','移除 '+(s.M40loss||0)+' 點 · 封鎖 '+(s.M40lock||0)+' 次'],
+   ['M41','轉移 '+(s.M41move||0)+' · 扣分 '+(s.M41vp||0)+' 次'],['L46','駐場 '+(s.L46turn||0)+' 回合 · 護星 '+(s.L46guard||0)+' 格次 · 清剿 '+(s.L46loss||0)+' 點'],
+   ['L47','駐場 '+(s.L47turn||0)+' 回合 · 省 '+(s.L47save||0)+' OP · 會戰加成 '+(s.L47battle||0)+' 次'],['L48','撤星 '+(s.L48drop||0)+' · 立星 '+(s.L48add||0)+' · 得 '+(s.L48vp||0)+' VP']];
+  const f=a[focus]||{};
+  return '<div class="miLine"><input aria-label="搜尋卡牌" placeholder="牌號或名稱" data-filter="搜尋" value="'+esc(query)+'">'+choice('出牌方',[['','雙方出牌'],[R,'紅方出牌'],[B,'藍方出牌']],cardSide)+
+   choice('排序',[['draw','抽到最多'],['played','使用最多'],['fired','發動最多'],['failed','失效最多'],['ops','使用 OP 最多']],order)+'<span>'+ids.length+' 張</span></div>'+
+   (focus?section(label(focus),metrics([['執行方事前平均領先',mean(f.lead,f.fired)+' VP'],['發動前四區預估差',mean(f.preMap,f.fired)],['平均即時 VP',mean(f.vp,f.fired)],['平均版圖分差變化',mean(f.map,f.fired)]])+
+    table(['執行方發動時','樣本','最終勝率'],[['ahead','領先'],['tie','平手'],['behind','落後']].map(([k,v])=>[v,f[k],pct(f[k+'Win']||0,f[k])]))):'')+
+   note('點牌名可比較領先、平手與落後時的結果。持有勝率按抽到該牌的陣營與對局去重，發動勝率按事件操作者計。有效指觀察到局面改變或取得情報，相關性不代表因果。')+
+   table(['卡牌','抽到','使用','頭條','主動','強制','連鎖','用 OP','動員','失效','已發動','有效','持有勝率','執行方勝率','出牌方勝率'],ids.map(id=>{
+    const c=a[id]||{};return [button('card:'+id,label(id),'miText'),id==='C00'?'另持':c.draw,c.played,c.head,c.direct,c.forced,c.chain,c.ops,c.mobil,c.failed,c.fired,c.effective,pct(c.heldWon||0,c.held),pct(c.won||0,c.fired),pct(c.sourceWin||0,c.fired)]
+   }),'miCards')+section('戰略佈局八張新牌 · 所選對局雙方合計',table(['事件','實際效果'],specials.map(([id,s])=>[label(id),s])))+
+   note('護星為每回合末受保護的藍控戰場格次。外交牌獨立持有，不參與抽牌統計。')
+ }
+ function strategy(d){
+  const dist=sides.map(p=>total(Object.values(d.actions[p]),a=>a.n));
+  const costs=sides.map(p=>total(Object.values(d.actions[p]),a=>a.cost));
+  return metrics([['紅方 OP 行動',dist[0]+' 次','txtR'],['紅方消耗',costs[0]+' OP'],['藍方 OP 行動',dist[1]+' 次','txtB'],['藍方消耗',costs[1]+' OP']])+
+   section('點數行動分布',table(['用途','紅方次數','紅方占比','紅方 OP','藍方次數','藍方占比','藍方 OP'],Object.entries(actions).map(([k,v])=>[v,...sides.flatMap((p,i)=>{const a=d.actions[p][k]||{};return [a.n,pct(a.n||0,dist[i]),a.cost]})])))+
+   sides.map(p=>section(faction(p)+'行動收益',table(['用途','投入 OP','消耗 OP','平均控制格變化','平均版圖分差變化','平均即時 VP'],Object.entries(d.actions[p]).map(([k,a])=>[actions[k],a.invest,a.cost,mean(a.land,a.n),mean(a.map,a.n),mean(a.vp,a.n)])))).join('')+
+   note('投入為可用點數，消耗依實際行動計算。版圖分差以行動前後四區試算的淨變化表示，並未即時入帳。外援增兵併入增兵，外交格行動單列。')
+ }
+
+ const layers={draft:'開局自選戰場',R:'紅方控制率',B:'藍方控制率',battle:'會戰次數',coup:'政變次數',add:'建立戰場',drop:'移除戰場',from:'轉移來源',to:'轉移目的地',winner:'勝方控制率',support:'支援兵力'};
+ function regions(d){
+  const rate=[R,B,'winner'].includes(heat);
+  const value=i=>(d.sites[i][heat]||0)/(rate?d.sites[i].samples||1:1);
+  const fmt=i=>rate?pct(d.sites[i][heat]||0,d.sites[i].samples):value(i);
+  const sorted=land.slice().sort((a,b)=>value(b)-value(a));
+  const high=value(sorted[0])||1,site=pin||sorted[0],a=d.sites[site];
+  const map='<div class="miMap" style="--ink:'+(heat===B?'19,83,175':heat===R?'173,31,32':'155,64,10')+'">'+land.map(i=>{
+   const v=value(i)/high;
+   return '<button data-mi="pin:'+i+'" class="'+(site===i?'pinned':'')+'" style="'+pt(spaced[i-1])+'--heat:'+v.toFixed(3)+'" title="'+name(i)+' · '+fmt(i)+'" aria-label="'+name(i)+' '+fmt(i)+'">'+code(i)+'</button>'
+  }).join('')+'</div>';
+  return '<div class="miLine">'+choice('圖層',Object.entries(layers),heat)+choice('地點',land.map(i=>[i,code(i)+' '+name(i)]),site)+note('顏色越深，數值越高。點地圖查看各地。')+'</div>'+
+   '<div class="miGeo"><div class="miScroll">'+map+'</div><div><h3>'+zones[zone(site)]+' · '+name(site)+'</h3>'+table(['指標','數值'],Object.entries(layers).map(([k,v])=>[v,[R,B,'winner'].includes(k)?pct(a[k]||0,a.samples):a[k]]))+'</div></div>'+
+   section('四大戰區',table(['戰區','平均戰場數','計分次數','平均淨分（紅）','零戰場率','全控率','歸零次數','重建率','支配／全控方勝率'],d.zones.map((a,i)=>[zones[i],mean(a.fields,a.n),a.scored,mean(a.net,a.scored),pct(a.zero||0,a.n),pct(a.full||0,a.n),a.cleared,pct(a.rebuilt||0,a.cleared),pct(a.won||0,a.strong)])))+
+   note('控制率及戰場比率按實際回合快照統計，重建率按每次歸零後同局是否重建。轉移兩端獨立統計，未併入建立或移除。')+
+   section(layers[heat]+'排名',table(['地點','戰區',layers[heat],'紅控','藍控','勝方控制'],sorted.map(i=>{
+    const a=d.sites[i];return [button('pin:'+i,code(i)+' '+name(i),'miText'),zones[zone(i)],fmt(i),...['R','B','winner'].map(k=>pct(a[k]||0,a.samples))]
+   })))
+ }
+ function army(d){
+  const both=k=>total(sides,p=>d.army[p][k]||0);
+  const duo=(a,k)=>[0,1].map(i=>mean(a[k+i],a.n)).join(' / ');
+  return metrics([['會戰',both('n')+' 次'],['弱方勝率',pct(both('upset'),both('unequal'))],['首次降至 2 後平均行動數',mean(d.left,d.at2)],['停戰發動方勝率',pct(d.triggerWin||0,d.trigger)]])+
+   section('會戰 · 依發動方分組',table(['發動方','次數','攻勝率','兩敗俱傷','平均戰力','平均支援','平均擲骰','平均修正','平均損失','控制改變'],sides.map(p=>{
+    const a=d.army[p];return [faction(p),a.n,pct(a.won||0,a.n),a.tie,...['force','support','roll','mod','loss'].map(k=>duo(a,k)),a.flip]
+   })))+note('成對數字為攻／守。弱方按擲骰及修正前的兵力區分，排除同兵力。損失包含被收編的兵力。支援來源可在戰區圖層及單局明細查看。')+
+   section('政變',table(['發動方','次數','成功','成功率','戰場政變','控制改變'],sides.map(p=>{const a=d.army[p];return [faction(p),a.coup,a.success,pct(a.success||0,a.coup),a.star,a.change]})))+
+   section('警戒變化原因',table(['來源','下降','上升','領先方降警戒','落後方升警戒'],Object.entries(d.alerts).map(([k,a])=>[esc(CARDS[k]?label(k):k),a.down,a.up,a.ahead,a.behind])))+
+   section('各回合警戒',table(['回合','樣本','上升次數','下降次數','平均淨變化','回合末平均'],d.rounds.map((a,i)=>{
+    const r=d.alertRounds[i]||{};return ['T'+i,a.n,r.up,r.down,mean(r.steps||0,a.n),mean(a.alertR,a.n)]
+   }).filter(Boolean)))+
+   note('警戒由事件或行動改變時歸給實際操作者，回合休兵不歸給任何一方。停戰發動方勝率只計能判定操作者的對局。')
+ }
+ function history(d){
+  const all=d.list,items=all.slice(page*25,page*25+25);
+  return '<div class="miLine"><span>共 '+all.length+' 筆 · 第 '+(page+1)+' 頁</span>'+(page?button('prev','上一頁'):'')+((page+1)*25<all.length?button('next','下一頁'):'')+'</div>'+
+   table(['編號／日期','對戰模式','紅 ／ 藍','勝方','結束方式','回合','國運','最大逆轉','戰報'],items.map(g=>[
+    button('entry:'+g.id,'#'+g.id.slice(0,7)+' · '+date(g.end),'miText'),modes[g.mode],sidePair(...g.rating),g.winner?hue(g.winner):'異常',esc(g.reason)+(g.partial?'（續局）':''),'T'+g.turn+' · '+phase(g.ar),score(g.vp),g.behind+' VP',g.full?'完整':'摘要'
+   ]),'miHistory')+note('點擊編號查看單局。關閉或手動停止的模擬不列入勝率，異常紀錄單列。')
+ }
+ const phase=a=>a<0?'部署':a===0?'頭條':'AR'+a;
+ const supporters=arr=>arr.map(([i,n,type])=>name(i)+'＋'+n+' '+esc(type)).join('、')||'無';
+ async function detail(id){
+  const g=await Archive.game(id);if(!g||!active())return;
+  selected=id;
+  const log=g.full?await Archive.journal(id):[];
+  if(!active()||selected!==id)return;
+  const title=g.winner?faction(g.winner)+'勝 · '+g.reason:'異常 · '+g.error;
+  $('#miView').innerHTML='<div class="miLine">'+button('back','返回統計')+button('json','匯出本局 JSON')+button('csv','匯出本局 CSV')+(g.batch?button('batch','查看同批報告'):'')+'</div>'+
+   section('#'+id.slice(0,7)+'　'+title, note(date(g.end)+'　'+modes[g.mode]+'　紅／藍 '+sidePair(...g.rating)+'　'+g.rules+'　'+(g.mode==='pair'?'':g.ai)+'　亂數種子 '+(g.partial?'續局':g.seed??'—'))+
+    metrics([['結束','T'+g.turn+' · '+phase(g.ar)],['國運',score(g.vp)],['警戒',g.alert],['勝方最大落後',g.behind+' VP'],['時間',seconds(g.end-g.start)]])+
+    note('開局戰場　'+g.draft.map(f=>faction(f.p)+' '+name(f.i)).join('　')))+
+   section('回合紀錄',table(['回合','國運','警戒','紅／藍控制','紅／藍戰場','兵力','動員','戰功','外交牌'],g.rounds.map(r=>[r.t,score(r.vp),r.alert,...['land','star','power','mob','merit'].map(k=>[0,1].map(j=>point(r,k,j)).join(' / ')),hue(r.dip)])))+
+   section('會戰明細 · 攻／守',table(['回合','地點','攻／守','總戰力','擲骰','修正','結果','損失','控制變化','攻方支援','守方支援'],g.battles.map(b=>['T'+b.t+' '+phase(b.a),name(b.i),hue(b.att)+'／'+hue(b.def),b.total.join(' / '),b.roll.join(' / '),b.mod.join(' / '),b.res>0?'攻勝':b.res<0?'守勝':'兩敗俱傷',b.loss?.join(' / ')||'—',hue(b.before)+' → '+hue(b.after),...b.support.map(supporters)])))+
+   section('政變明細',table(['回合','地點','發動方','擲骰','總值','結果','控制變化'],g.coups.map(c=>['T'+c.t+' '+phase(c.a),name(c.i)+(c.star?' ★':''),hue(c.p),c.x+' / '+c.y,c.A+' / '+c.D,c.A>c.D?'成功':'失敗',hue(c.before)+' → '+hue(c.after)])))+
+   section('戰場變動',table(['回合','行動方','來源','操作','地點','所屬區剩餘戰場'],g.edits.map(([t,p,i,on,from,ev,n,m,a])=>['T'+t+' '+phase(a),hue(p),ev?esc(label(ev)):'OP',from?'轉移':on?'建立':'移除',(from?name(from)+' → ':'')+name(i),zones[zone(i)]+' '+n+(from&&zone(from)!==zone(i)?' ／ '+zones[zone(from)]+' '+m:'')])))+
+   section('用牌明細',table(['回合','卡牌','出牌方','操作者','用途','結算','事前國運','即時 VP','控制格變化','版圖分差變化'],g.moves.map(([id,p,mode,,cost,v,n,delta,source,k,fired,effect,before,t,a])=>[
+    'T'+t+' '+phase(a),esc(label(id)),hue(source),hue(p),k?tags[k]+'事件':actions[mode],k?!fired?'失效':effect?'有變化':'無可見變化':cost+' OP',score(before),signed(v),signed(n),signed(delta)
+   ])))+section('警戒紀錄',table(['回合','來源','警戒','當時國運'],g.alerts.map(([a,b,k,p,v,,t,j])=>['T'+t+' '+phase(j),hue(p)+' '+esc(k),a+' → '+b,score(v)])))+
+   section('完整戰報',log.length?'<div class="miLog">'+log.map(([t,a,text])=>'<div><small>T'+t+' · '+phase(a)+'</small><span>'+esc(text)+'</span></div>').join('')+'</div>':(note('本局採摘要保存。出牌、會戰與回合資料仍可查閱。')+(g.mode==='fast'&&g.ai===Match.ai&&g.rules===Match.rules?button('replay','從種子重現戰報'):'')));
+  D.scrollTop=0
+ }
+
+ const active=()=>D.open&&!!document.getElementById('miView');
+ function meets(g){
+  const f=filters;
+  if(batch&&!batch.has(g.id))return false;
+  if(f.from&&day(g.end)<f.from||f.to&&day(g.end)>f.to)return false;
+  return (!f.mode||g.mode===f.mode)&&(!f.rules||g.rules===f.rules)&&(!f.ai||f.ai===(g.mode==='pair'?'玩家':g.ai))&&
+   (!f.reason||matchReason(g)===f.reason)&&(!f.R||String(g.rating[0])===f.R)&&(!f.B||String(g.rating[1])===f.B)&&
+   (!f.winner||(g.winner||'-')===f.winner)
+ }
+ function filterControls(values){
+  const options=k=>Array.from(values[k],x=>[x,x]);
+  const ratings=[[-1,'玩家'],...levels.map((v,i)=>[i,v])];
+  const select=(k,title,items)=>'<label>'+title+choice(k,[['','全部'],...items],filters[k]||'')+'</label>';
+  return ['from','to'].map((k,i)=>'<label>'+(i?'結束日':'開始日')+'<input type="date" data-filter="'+k+'" value="'+esc(filters[k])+'"></label>').join('')+
+   select('mode','對戰模式',Object.entries(modes))+select('R','紅方',ratings)+select('B','藍方',ratings)+select('rules','規則版本',options('rules'))+
+   select('ai','AI 版本',options('ai'))+select('reason','結束方式',options('reason'))+select('winner','勝方',[[R,'紅方'],[B,'藍方'],['-','異常']])+button('reset','清除篩選')
+ }
+ function paint(){
+  if(!active())return;
+  selected='';
+  for(const b of D.querySelectorAll('.miTabs button'))b.setAttribute('aria-pressed',String(+b.dataset.mi.split(':')[1]===tab));
+  const d=data;
+  $('#miCount').textContent=(batch?'本次報告':'全部歷史')+' · '+d.n+' 局'+(d.list.length>d.n?' · '+(d.list.length-d.n)+' 筆異常':'');
+  $('#miView').innerHTML=(d.partial?note('含 '+d.partial+' 局舊存檔，僅統計升級後可觀察到的部分。'):'')+
+   (!d.n&&!(tab===6&&d.list.length)?'<div class="miEmpty">'+icon('log')+'<h3>'+(d.list.length?'此範圍僅有異常紀錄':d.any?'沒有符合條件的完局':'尚無逐局紀錄')+'</h3>'+
+    note(d.list.length?'請在歷史對局查看異常詳情。':d.any?'調整日期、模式或勝利方式，即可檢視其他對局。':'完成一局遊戲或進行快速模擬，這裡會顯示勝率、戰局走勢與策略分析。舊版累計勝場仍保留在快速模擬。')+
+    (d.any?button('reset','查看全部'):button('sim','開啟快速模擬'))+'</div>':[overview,timeline,cards,strategy,regions,army,history][tab](d));
+  const dot=D.querySelector('.miMap .pinned');
+  if(dot){const scroller=dot.parentElement.parentElement;scroller.scrollLeft=dot.offsetLeft-scroller.clientWidth/2}
+ }
+ async function refresh(latest){
+  const run=++serial;
+  const d=empty(),values={rules:new Set(),ai:new Set(),reason:new Set()};
+  await Archive.scan(g=>{
+   d.any=true;
+   values.rules.add(g.rules);values.ai.add(g.mode==='pair'?'玩家':g.ai);values.reason.add(matchReason(g));
+   if(meets(g))collect(d,g)
+  });
+  if(!active()||run!==serial)return;
+  data=d;data.list.sort((a,b)=>b.end-a.end);
+  $('#miFields').innerHTML=filterControls(values);
+  $('#miBatch').hidden=!batch;
+  $('#miFilters summary').textContent='篩選條件'+(Object.values(filters).filter(Boolean).length?' · 已套用':'');
+  page=0;paint();
+  if(latest&&d.list.some(g=>g.id===latest))await detail(latest)
+ }
+ async function open(arg){
+  clearTimeout(botTimer);
+  tab=0;selected='';chart='vp';heat='draft';pin=0;focus='';query='';cardSide='';filters={};
+  batch=Array.isArray(arg)?new Set(arg):null;
+  const latest=arg==='latest'?S.match?.id:null;
+  data=empty();
+  popup('<div class="miTitle"><h2>對戰資訊</h2><span id="miCount"></span><div id="miBatch" hidden>'+button('reset','查看全部')+'</div></div>'+
+   '<div class="miControls"><details id="miFilters"><summary>篩選條件</summary><div id="miFields"></div></details><div class="miTools"><span id="archiveStatus" role="status">'+esc(Archive.status)+'</span>'+
+   (Archive.remote?button('sync','同步'):'')+button('csv','CSV')+button('json','JSON')+'</div></div>'+
+   '<div class="miTabs">'+tabs.map((x,i)=>button('tab:'+i,x)).join('')+'</div><div id="miView">'+note('讀取對局中…')+'</div>','miDialog');
+  const sync=Archive.sync();
+  await refresh(latest);
+  if(Archive.remote){
+   const key=serial;await sync;
+   if(active()&&key===serial&&!selected)await refresh(latest)
+  }
+ }
+ function download(parts,format){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(parts,{type:format==='csv'?'text/csv;charset=utf-8':'application/json'}));
+  a.download='中國之命運_對戰資訊_'+(selected?selected.slice(0,7):tabs[tab])+'_'+day(Date.now())+'.'+format;
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ }
+ async function exportData(format){
+  const games=selected?[{id:selected}]:data.list;
+  if(!games.length)return flash('目前沒有符合的紀錄');
+  if(format==='csv'){
+   const lines=[],write=xs=>lines.push(xs.map(x=>{let s=String(x??'');if(/^[=+@-]/.test(s)&&!Number.isFinite(Number(s)))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}).join(',')+'\r\n');
+   for(const t of D.querySelectorAll('#miView table')){
+    write([t.closest('section')?.querySelector('h3')?.textContent||tabs[tab]]);
+    for(const tr of t.rows)write(Array.from(tr.cells,c=>c.textContent));write([])
+   }
+   write(['編號','台北時間','模式','紅方','藍方','規則','AI 版本','勝方','原因','回合','行動輪','紅方國運','最大逆轉 VP','完整戰報','亂數種子','經過毫秒','警戒','異常']);
+   const ids=new Set(games.map(g=>g.id));
+   await Archive.scan(g=>{if(ids.has(g.id))write([g.id,date(g.end),modes[g.mode],...g.rating.map(rank),g.rules,g.ai,color[g.winner],g.reason,g.turn,g.ar,g.vp,g.behind,g.full?'是':'否',g.seed,g.end-g.start,g.alert,g.error])});
+   download(['\ufeff',...lines],format);return
+  }
+  const parts=['{"version":1,"games":['];
+  for(let i=0;i<games.length;i++){
+   const g=await Archive.game(games[i].id);
+   const log=g.full?await Archive.journal(g.id):null;
+   parts.push(new Blob([(i?',':'')+JSON.stringify({game:g,log})]))
+  }
+  parts.push(']}');download(parts,format)
+ }
+ async function click(command){
+  const [k,v]=command.split(':');
+  if(k==='reset'){filters={};batch=null;cardSide='';query='';focus='';return refresh()}
+  if(k==='sync'){await Archive.sync();return refresh()}
+  if(k==='sim')return simulation.command();
+  if(k==='csv'||k==='json')return exportData(k);
+  if(k==='entry')return detail(v);
+  if(k==='batch'){
+   const id=(await Archive.game(selected)).batch;
+   const ids=new Set();await Archive.scan(g=>{if(g.batch===id)ids.add(g.id)});
+   filters={};cardSide='';batch=ids;tab=0;return refresh()
+  }
+  if(k==='replay'){
+   const g=await Archive.game(selected);
+   if(!g||g.full||g.mode!=='fast'||g.ai!==Match.ai||g.rules!==Match.rules)return;
+   const replay=simulateMatch({R:g.rating[0],B:g.rating[1]},{seed:g.seed,full:true});
+   if(!['winner','moves','rounds','battles','coups','edits','alerts','draws'].every(key=>JSON.stringify(g[key])===JSON.stringify(replay.game[key]))){
+    flash('重現結果與原紀錄不同，保留原摘要');return
+   }
+   const b=D.querySelector('[data-mi="replay"]');
+   if(b)b.parentElement.innerHTML='<h3>重現戰報 · 已核對原紀錄</h3><div class="miLog">'+replay.log.map(([t,a,s])=>'<div><small>T'+t+' · '+phase(a)+'</small><span>'+esc(s)+'</span></div>').join('')+'</div>';
+   return
+  }
+  if(k==='prev')page--;if(k==='next')page++;
+  if(k==='tab'){tab=+v;page=0}
+  if(k==='pin')pin=+v;
+  if(k==='card')focus=focus===v?'':v;
+  paint();D.scrollTop=0
+ }
+ function fail(e){console.error(e);flash('讀取或匯出未完成，請重試')}
+ document.addEventListener('click',e=>{const b=e.target.closest('[data-mi]');if(b&&active())click(b.dataset.mi).catch(fail)});
+ document.addEventListener('change',e=>{
+  const k=e.target.dataset.filter,v=e.target.value;
+  if(!k||!active())return;
+  if(k==='曲線')chart=v;
+  else if(k==='圖層'){heat=v;pin=0}
+  else if(k==='地點')pin=+v;
+  else if(k==='排序')order=v;
+  else if(k==='搜尋')query=v.trim();
+  else if(k==='出牌方'){cardSide=v;refresh().catch(fail);return}
+  else{filters[k]=v;refresh().catch(fail);return}
+  paint()
+ });
+ return {open:arg=>open(arg).catch(fail),valid}
+})();
