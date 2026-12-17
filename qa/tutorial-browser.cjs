@@ -18,7 +18,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
     if(over>1)errors.push([width,id,over]);
    };
    await page.goto(url(width===1440?'output/中國之命運_互動教學.html':width===390?'output/中國之命運_AI對戰.html':'destiny/dist/index.html'));
-   if(phone)await act('teach');
+   if(!phone)await page.locator('[data-guide=exit]').click();
+   await act('teach');
    await page.locator('#tuDrill').waitFor();
    await shot('start');
    await click('index');await check('index');
@@ -67,7 +68,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
    if(count[1].length)errors.push([width,count[1]]);
    await act('close');await shot('lobby');await act('begin:pair');
    if(await page.locator('[data-act=ready]').isVisible())await act('ready');
-   const before=await page.evaluate(()=>JSON.stringify(S));await act('rules');await act('teach:here');
+   const before=await page.evaluate(()=>JSON.stringify(S));await act('rules');await act('teach');await click('index');await click('go:2');
    assert.match(await page.locator('.tuHero h2').innerText(),/輪選/);
    await click('pick:1');await click('pick:0');await click('next');await act('close');
    assert.equal(await page.evaluate(()=>JSON.stringify(S)),before);

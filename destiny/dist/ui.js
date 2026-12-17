@@ -37,7 +37,7 @@ const memory=k=>{try{return localStorage.getItem(k)}catch{return null}};
 let restored=false;
 try{let save=JSON.parse(memory(key));if(save?.version===1&&validAI(save.ai)&&validFields(save)&&validDiplomat(save)){S=save;restored=true}else fresh()}catch{fresh()}
 viewer=viewSide();muted=memory('destiny.mute')==='yes';quick=memory('destiny.open')==='yes';
-function storeGame(){Archive.save();try{localStorage.setItem(key,JSON.stringify(S));return true}catch{flash('無法自動儲存，請使用選單匯出存檔');return false}}
+function storeGame(){if(TableGuide.active)return true;Archive.save();try{localStorage.setItem(key,JSON.stringify(S));return true}catch{flash('無法自動儲存，請使用選單匯出存檔');return false}}
 function flash(s){$('#toast').textContent=s;$('#toast').classList.add('shown');clearTimeout(flashTimer);flashTimer=setTimeout(()=>$('#toast').classList.remove('shown'),2300)}
 function ping(f=480){
  if(muted)return;try{snd??=new AudioContext();let o=snd.createOscillator(),g=snd.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.038,snd.currentTime);g.gain.exponentialRampToValueAtTime(.0001,snd.currentTime+.16);o.connect(g);g.connect(snd.destination);o.start();o.stop(snd.currentTime+.17)}catch{}
@@ -49,7 +49,7 @@ function close(){D.close();D.innerHTML=''}
 function change(fn,undo=false){
  document.body.classList.remove('bigMap');
  let old=JSON.stringify(S),p=current();
- close();try{fn()}catch(e){Archive.failure(e);S=JSON.parse(old);console.error(e);flash('操作未完成，已復原。');return}
+ close();try{fn()}catch(e){if(!TableGuide.active)Archive.failure(e);S=JSON.parse(old);console.error(e);flash('操作未完成，已復原。');return}
  if(undo&&current()===p&&['setup','place'].includes(now()?.type))back.push(old);else back=[];
  if(!S.ai&&current()!==viewer&&!S.winner&&!quick)hideFor(current());
  aiFocus=0;viewer=viewSide();storeGame();render();ping(S.winner?800:undo?320:515)
@@ -267,7 +267,7 @@ function changelog(){
   '<div class="modegrid">'+btn('expansion','查看新增八張卡牌','option')+btn('rules','閱讀遊戲規則','option')+'</div>','wideModal updateModal')
 }
 function rules(){
- popup('<h2>遊戲規則</h2><div class="tuEntry">'+btn('teach','互動教學','primary')+(live&&lobby.hidden?btn('teach:here','教我這一步','sub'):'')+'</div><div class="modegrid">'+btn('expansion','新增八張事件牌','option')+btn('changelog','目前更新說明','option')+'</div><h3>永久戰場佈局</h3><p>新局有 13 個固定戰場。紅、藍、紅、藍各選一處一般格，已選戰區立即鎖定。開局選點不需己骰，不耗牌，不改變控制。四枚選完共 17 格，接著才部署影響力。</p><p>戰略佈局不限次數，各戰區的戰場星數增減亦無每回合限制，每次行動用一張牌。花 3 OP 建立戰場、2 OP 移除戰場，或 4 OP 執行戰略轉移。變更永久生效，直到再次改變。限有己方骰的中國地點，停火區也能佈局。剩餘點數放棄，強制事件照常結算。</p><p>戰略轉移把一處戰場移至一處一般格，兩地都須有己方骰，影響力不動。可以同區或跨區，移出與移入同時生效。</p><p>新狀態立即影響政變、會戰、事件及所有戰區計分，包含後期華東全控勝利。佈局本身不計分，也不解除停火。</p><p>沒有實體戰場的戰區只計在場分，暫停事件星號加分、支配、全面控制與華東直勝。重建戰場後恢復一般計分。</p><p>新局採 128 張牌，含新增八張事件牌。下方規則書、速查表採戰略佈局版，書中張數為擴充前數量。</p><p>紅先藍後。AI 對戰時，你只操作自己一方。AI 會自動處理它的行動和事件，打開視窗可暫停，手牌列可調整速度。兩個 AI 互戰時，每次切換操作者前都會等待你的確認。觀戰席可檢視公開出牌，按下加速也會保留換邊確認。同機雙人則在換手時遮牌。點選地點下令，用地圖上的眼睛切換檢視模式。地圖可拖曳、滾輪或雙指縮放，按百分比可直接選倍率。點地圖的四個計分框，可查看即時計分試算。</p><div class="modegrid">'+btn('page:1','正式規則書 · 8 頁','option')+btn('board','原始版圖','option')+'</div><p><a href="assets/aid.pdf" target="_blank">開啟完整玩家速查表 PDF</a></p>'+[
+ popup('<h2>遊戲規則</h2><div class="tuEntry">'+btn('demo','實戰教學','primary')+btn('teach','圖文與練習','sub')+(live&&lobby.hidden?btn('demo:here','教我這一步','sub'):'')+'</div><div class="modegrid">'+btn('expansion','新增八張事件牌','option')+btn('changelog','目前更新說明','option')+'</div><h3>永久戰場佈局</h3><p>新局有 13 個固定戰場。紅、藍、紅、藍各選一處一般格，已選戰區立即鎖定。開局選點不需己骰，不耗牌，不改變控制。四枚選完共 17 格，接著才部署影響力。</p><p>戰略佈局不限次數，各戰區的戰場星數增減亦無每回合限制，每次行動用一張牌。花 3 OP 建立戰場、2 OP 移除戰場，或 4 OP 執行戰略轉移。變更永久生效，直到再次改變。限有己方骰的中國地點，停火區也能佈局。剩餘點數放棄，強制事件照常結算。</p><p>戰略轉移把一處戰場移至一處一般格，兩地都須有己方骰，影響力不動。可以同區或跨區，移出與移入同時生效。</p><p>新狀態立即影響政變、會戰、事件及所有戰區計分，包含後期華東全控勝利。佈局本身不計分，也不解除停火。</p><p>沒有實體戰場的戰區只計在場分，暫停事件星號加分、支配、全面控制與華東直勝。重建戰場後恢復一般計分。</p><p>新局採 128 張牌，含新增八張事件牌。下方規則書、速查表採戰略佈局版，書中張數為擴充前數量。</p><p>紅先藍後。AI 對戰時，你只操作自己一方。AI 會自動處理它的行動和事件，打開視窗可暫停，手牌列可調整速度。兩個 AI 互戰時，每次切換操作者前都會等待你的確認。觀戰席可檢視公開出牌，按下加速也會保留換邊確認。同機雙人則在換手時遮牌。點選地點下令，用地圖上的眼睛切換檢視模式。地圖可拖曳、滾輪或雙指縮放，按百分比可直接選倍率。點地圖的四個計分框，可查看即時計分試算。</p><div class="modegrid">'+btn('page:1','正式規則書 · 8 頁','option')+btn('board','原始版圖','option')+'</div><p><a href="assets/aid.pdf" target="_blank">開啟完整玩家速查表 PDF</a></p>'+[
  ['部署與控制','紅方 7 點。非鐵路及南昌可集中，鐵路最多 3 處、各 1 點。藍方 6 點。華東與華中須有藍骰或與之相鄰，華北與東北最多 2 處、各 1 點，避開日控。台灣和外交格不開放部署。每格最多 3 骰，顆數嚴格領先即控制。白骰不控制。己方骰全滿 6 才可增加新骰。'],
  ['七回合與出牌','前、中、後期依序補到 8、9、10 張。每回合先暗選頭條，按印製點數由高至低結算事件，平手紅先。再輪流各出 6、7、8 張。計分牌留到回合末會直接落敗。對手牌使用點數時也會發動對方事件。黃牌選擇由未出牌者決定。卡面優先於通則。'],
  ['五種點數行動','除上述戰略佈局外，還有放置影響力、政變、會戰與動員。一張牌只做一種行動。放置影響力限已有己骰或相鄰地點，敵控每點 2 Ops，解除控制後恢復 1 Ops。政變指定同格兩骰，各擲 d10 加骰點，發動方再加 Ops，嚴格勝出才收編。失敗（含平手）撤除發動骰，對手獲得 1 VP。外交及事件政變也適用，保護發動骰仍須給分。★ 戰場政變成功使警戒 −1，失敗（含平手）使警戒 ＋1。動員依格數檢定，可壓制對方事件，黃牌除外。'],
@@ -344,6 +344,7 @@ function act(action){
  case 'sort':sorted=!sorted;hand();$('.rack').scrollLeft=0;return;
  case 'settings':settings();return;
  case 'status':status();return;
+ case 'demo':TableGuide.start(v==='here');return;
  case 'teach':Tutorial.open(v);return;
  case 'rules':rules();return;
  case 'expansion':expansionGallery();return;
