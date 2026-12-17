@@ -183,7 +183,7 @@ function scaleMenu(){
  const val=Math.round(atlasZoom*100);
  popup('<h2>地圖縮放</h2><div class="scaleSteps">'+[75,100,150,200,300,400,500].map(v=>btn('zoomTo:'+v,v+'%','sub '+(v===val?'primary':''))).join('')+'</div><p>用滾輪或雙指以指定位置為中心縮放，拖曳可平移。按「顯示全圖」回到全區。小螢幕全圖只顯示標記，點選標記可放大查看地名。</p>'+btn('fit','顯示全圖','primary wide'))
 }
-// 只在確認是拖曳後攔截點擊，避免放點或打開地點詳情。雙指以兩指中點為錨。
+// 只在確認是拖曳後攔截點擊，避免放置影響力或打開地點詳情。雙指以兩指中點為錨。
 const fingers=new Map();
 function bindAtlas(box){
  let start;

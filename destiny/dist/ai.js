@@ -807,7 +807,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
    }
   }
   const chosen=actions[best(actions,a=>a.v)];
-  // 抗戰時僅在無行動目標或缺乏有效會戰目標時才先結算日軍事件，避免對手先用日軍切斷我方連線與加倍放點成本。
+  // 抗戰時僅在無行動目標或缺乏有效會戰目標時才先結算日軍事件，避免對手先用日軍切斷我方連線與加倍放置影響力成本。
   if(!head&&hard&&era()===1&&chosen.v<500&&['pass','battle'].includes(chosen.mode)&&(chosen.mode==='pass'||chosen.v<1.2)&&
      ['E25','M01','M02','M04','M05','M06','M07','M11'].includes(chosen.id)&&
      S.force[p]!==chosen.id&&!S.round.stuck[p])chosen.mode='choose';

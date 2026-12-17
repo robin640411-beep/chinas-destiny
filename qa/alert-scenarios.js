@@ -39,7 +39,7 @@
  // 只在最終決定採用的骰值結算。讀取結果、分配傷亡不得再升級。
  reset();S.active=['E18'];clash(33,4,2,0,0);assert.equal(S.alert,2);assert.equal(now().type,'menu');
  choose(1);assert.equal(S.alert,3);S=JSON.parse(JSON.stringify(S));resolveAll();assert.equal(S.alert,3);
- // 2 → 3 → 4 → 5，各區即時解鎖。停火仍能放點。
+ // 2 → 3 → 4 → 5，各區即時解鎖。停火仍能放置影響力。
  reset();
  for(const i of [2,12,20]){addPoint(i,B);addPoint(i,R)}
  for(const i of [2,12,20]){

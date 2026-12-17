@@ -2,7 +2,7 @@
 const Insights=(()=>{
  const tabs=['戰績總覽','局勢演變','卡牌研究','策略分析','戰區分析','軍事分析','歷史對局'];
  const modes={pair:'同機雙人',solo:'玩家對 AI',watch:'AI 觀戰',fast:'快速模擬'};
- const actions={place:'放置影響力',battle:'聯合會戰',coup:'政變',mobil:'政經動員',establish:'建立戰場',revoke:'移除戰場',shiftField:'戰略轉移',dplace:'外交放點',dcoup:'外交政變',pass:'放棄點數'};
+ const actions={place:'放置影響力',battle:'聯合會戰',coup:'政變',mobil:'政經動員',establish:'建立戰場',revoke:'移除戰場',shiftField:'戰略轉移',dplace:'外交影響力',dcoup:'外交政變',pass:'放棄點數'};
  const tags={direct:'主動',forced:'強制',head:'頭條',chain:'連鎖'};
  const esc=x=>String(x??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
  const date=ms=>new Date(ms+28800000).toISOString().slice(0,16).replace('T',' ');
@@ -168,7 +168,7 @@ const Insights=(()=>{
   return metrics([['紅方 OP 行動',dist[0]+' 次','txtR'],['紅方消耗',costs[0]+' OP'],['藍方 OP 行動',dist[1]+' 次','txtB'],['藍方消耗',costs[1]+' OP']])+
    section('點數行動分布',table(['用途','紅方次數','紅方占比','紅方 OP','藍方次數','藍方占比','藍方 OP'],Object.entries(actions).map(([k,v])=>[v,...sides.flatMap((p,i)=>{const a=d.actions[p][k]||{};return [a.n,pct(a.n||0,dist[i]),a.cost]})])))+
    sides.map(p=>section(faction(p)+'行動收益',table(['用途','投入 OP','消耗 OP','平均控制格變化','平均版圖分差變化','平均即時 VP'],Object.entries(d.actions[p]).map(([k,a])=>[actions[k],a.invest,a.cost,mean(a.land,a.n),mean(a.map,a.n),mean(a.vp,a.n)])))).join('')+
-   note('投入為可用點數，消耗依實際行動計算。版圖分差以行動前後四區試算的淨變化表示，並未即時入帳。外援放點併入放置影響力，外交格行動單列。')
+   note('投入為可用點數，消耗依實際行動計算。版圖分差以行動前後四區試算的淨變化表示，並未即時入帳。外援放置併入放置影響力，外交格行動單列。')
  }
 
  const layers={draft:'開局自選戰場',R:'紅方控制率',B:'藍方控制率',battle:'會戰次數',coup:'政變次數',add:'建立戰場',drop:'移除戰場',from:'轉移來源',to:'轉移目的地',winner:'勝方控制率',support:'支援影響力'};

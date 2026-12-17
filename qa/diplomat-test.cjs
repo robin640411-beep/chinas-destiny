@@ -22,7 +22,7 @@ for(const playFirst of [true,false]){
   assert.equal(legalHand(now()).length,n+1);
   assert(!legalHand(turn(q)).includes('C00'));assert.throws(()=>play(p,'C00','mobil'));
   if(playFirst||r>1){
-   // 兩邊手牌都已滿時傳牌。用外交放點，不耗抽牌堆及任一方手牌。
+   // 兩邊手牌都已滿時傳牌。用外交影響力，不耗抽牌堆及任一方手牌。
    const before=structuredClone([S.hand,S.deck,S.discard]);
    S.board[40]=[];S.board[41]=[];
    play(p,'C00','dplace');run();finish();

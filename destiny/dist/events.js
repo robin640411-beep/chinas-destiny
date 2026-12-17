@@ -144,7 +144,7 @@ function cardStep(t){
  switch(op){
  case 'starEvent':return resolveStarEvent(t);
  case 'cardField':return eventField(t);
- case 'attr':r[t.k]=t.v;note(t.k==='noWhite'?'西安本回合白骰不參與聯防。':where(t.v)+(t.k==='lock'?'本回合禁止放點。':'本回合藍方攻擊修正 −2。'));break;
+ case 'attr':r[t.k]=t.v;note(t.k==='noWhite'?'西安本回合白骰不參與聯防。':where(t.v)+(t.k==='lock'?'本回合禁止放置／增加影響力。':'本回合藍方攻擊修正 −2。'));break;
  case 'block':
   if(!r.noPlace[q].includes(t.v))r.noPlace[q].push(t.v);
   if(t.withBattle&&!r.noBattle[q].includes(t.v))r.noBattle[q].push(t.v);
@@ -197,7 +197,7 @@ function cardStep(t){
  default:throw Error(op)
  }
 }
-const modeNames={establish:'建立戰場 · 3 OP',revoke:'移除戰場 · 2 OP',shiftField:'戰略轉移 · 4 OP',place:'放置影響力',battle:'聯合會戰',coup:'政變',mobil:'政經動員',event:'發動事件',dplace:'外交放點',dcoup:'外交政變',pass:'放棄無法使用的點數'};
+const modeNames={establish:'建立戰場 · 3 OP',revoke:'移除戰場 · 2 OP',shiftField:'戰略轉移 · 4 OP',place:'放置影響力',battle:'聯合會戰',coup:'政變',mobil:'政經動員',event:'發動事件',dplace:'外交影響力',dcoup:'外交政變',pass:'放棄無法使用的點數'};
 
 // 戰略佈局擴充。事件變更同樣受封鎖和駐場保護。
 const expansionIds=['E37','E38','M39','M40','M41','L46','L47','L48'];
