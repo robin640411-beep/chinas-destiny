@@ -1,0 +1,118 @@
+name: AI 模擬對戰並存檔 JSON
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "模擬局數（1–2000）"
+        required: true
+        default: "200"
+        type: string
+      red_level:
+        description: "紅方 AI 難度（2=進階, 1=標準, 0=入門）"
+        required: true
+        default: "2"
+        type: choice
+        options:
+          - "2"
+          - "1"
+          - "0"
+      blue_level:
+        description: "藍方 AI 難度（2=進階, 1=標準, 0=入門）"
+        required: true
+        default: "2"
+        type: choice
+        options:
+          - "2"
+          - "1"
+          - "0"
+      start_seed:
+        description: "起始亂數種子（0=隨機，正整數如 1=固定種子序列）"
+        required: false
+        default: "0"
+        type: string
+      full_logs:
+        description: "保留每局完整文字戰報（預設 false 僅存結構化明細與特殊局戰報）"
+        required: false
+        default: false
+        type: boolean
+      label:
+        description: "選填檔名標籤（例如 baseline-v3）"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "simulate-save"
+  cancel-in-progress: false
+
+jobs:
+  simulate-and-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run AI Batch Simulation & Export JSON
+        id: sim
+        env:
+          SIM_COUNT: ${{ inputs.count }}
+          SIM_RED: ${{ inputs.red_level }}
+          SIM_BLUE: ${{ inputs.blue_level }}
+          SIM_SEED: ${{ inputs.start_seed }}
+          SIM_FULL: ${{ inputs.full_logs }}
+          SIM_LABEL: ${{ inputs.label }}
+        run: |
+          node qa/export-sim.cjs \
+            --count "$SIM_COUNT" \
+            --red "$SIM_RED" \
+            --blue "$SIM_BLUE" \
+            --seed "${SIM_SEED:-0}" \
+            --full "$SIM_FULL" \
+            --label "$SIM_LABEL" > /tmp/sim_summary.json
+
+          cat /tmp/sim_summary.json
+          node -e '
+            const fs = require("node:fs");
+            const s = JSON.parse(fs.readFileSync("/tmp/sim_summary.json", "utf8"));
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `file=${s.file}\ncount=${s.count}\nr_pct=${s.winRatePct.R}\nb_pct=${s.winRatePct.B}\n`);
+            const reasons = Object.entries(s.reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `- **${k}**：${v} 局`).join("\n");
+            const md = [
+              `## AI 模擬對戰完成：\`simulations/${s.file}\``,
+              "",
+              `- **規則版本**：${s.rules} ／ **AI 版本**：${s.ai}`,
+              `- **對戰組合**：紅方（${s.levels[0]}） vs. 藍方（${s.levels[1]}），共 **${s.count}** 局（耗時 ${(s.elapsedMs / 1000).toFixed(1)} 秒）`,
+              `- **勝負統計**：紅方 **${s.wins.R} 勝（${s.winRatePct.R}%）** ／ 藍方 **${s.wins.B} 勝（${s.winRatePct.B}%）**`,
+              `- **對局節奏**：平均第 **${s.avgEndTurn}** 回合結束，進入國共決戰期（第 5–7 回合）比例 **${s.lateWarReachPct}%**`,
+              `- **軍事與政變**：共 ${s.totals.battles} 場會戰、${s.totals.coups} 次政變（成功率 ${s.totals.coupSuccessPct}%，失敗送給對手共 **${s.totals.coupVPGifted} VP**）、${s.totals.layoutEdits} 次戰場佈局變動`,
+              "",
+              "### 結束方式分布",
+              reasons,
+              ""
+            ].join("\n");
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+          '
+
+      - name: Commit & Push Simulation JSON to Repository
+        env:
+          SIM_FILE: ${{ steps.sim.outputs.file }}
+          SIM_COUNT: ${{ steps.sim.outputs.count }}
+          R_PCT: ${{ steps.sim.outputs.r_pct }}
+          B_PCT: ${{ steps.sim.outputs.b_pct }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add simulations/
+          git commit -m "data(sim): 新增 ${SIM_COUNT} 局 AI 模擬紀錄 ${SIM_FILE} (紅${R_PCT}%/藍${B_PCT}%)"
+          git pull --rebase origin main
+          git push origin HEAD:main

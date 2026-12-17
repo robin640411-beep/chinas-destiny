@@ -50,11 +50,15 @@
   - `ai.js`、`solo.js`、`watch.js`、`simulation.js`、`sim-worker.js`：三階長程佈局 AI 評估引擎、單人／觀戰流程與 Web Worker 快速模擬
   - `atlas.js`、`reports.js`、`ui.js`：互動地圖、結構化會戰戰報、更新說明與介面控制
   - `assets/`：128 張正式牌面 WebP、歷史卡圖、版圖、8 頁《戰略佈局版》規則書與速查表 `aid.pdf`
-- `qa/`：自動化規則迴歸測試、戰略佈局與擴充卡測試、長程 AI 策略測試與單檔離線版封裝工具（詳見 [`qa/操作與判例.md`](qa/操作與判例.md)）
+- `qa/`：自動化規則迴歸測試、戰略佈局與擴充卡測試、長程 AI 策略測試、批次模擬匯出工具（`qa/export-sim.cjs`）與單檔離線版封裝工具（詳見 [`qa/操作與判例.md`](qa/操作與判例.md)）
+- `simulations/`：批次 AI 自動對戰產出的結構化 JSON 紀錄與總覽表（詳見 [`simulations/README.md`](simulations/README.md)），可透過 GitHub Actions **`AI 模擬對戰並存檔 JSON`** 直接於雲端跑模擬並自動提交存檔
 
 ## 本機執行與測試
 
 ```bash
+# 批次執行 200 局進階 AI 對戰並匯出結構化 JSON 至 simulations/
+node qa/export-sim.cjs --count 200 --red 2 --blue 2 --label baseline
+
 # 執行全套規則、政變給分、戰略佈局、128 張擴充卡與外交牌測試
 node qa/test.cjs
 node qa/coup-vp-test.cjs
