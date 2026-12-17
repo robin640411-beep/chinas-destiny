@@ -1,7 +1,7 @@
 'use strict';
 // 一局一份記錄。規則與 AI 共用牌局內的亂數狀態，統計不取用遊戲亂數。
 const Match=(()=>{
- const rules='128・政變失敗對手＋1 VP',ai='長程佈局 v3',version=1;
+ const rules='128・政變失敗對手＋1 VP',ai='事件評估 v4',version=1;
  const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
  function begin(seed,partial=false){
   seed??=crypto.getRandomValues(new Uint32Array(1))[0];
@@ -81,7 +81,7 @@ const Match=(()=>{
  function endBattle(){
   const m=S.match,b=m.battles.at(-1);
   if(!m.fight)return;
-  // 逐顆計算，包含軍閥聯防及收編，不將其他地點的兵力增減混入。
+  // 逐顆計算，包含軍閥聯防及收編，不將其他地點的影響力增減混入。
   b.loss=m.fight.map(list=>sum(list.map(([i,uid,c,n])=>{
    const unit=dieAt(i,uid);
    return unit?.c===c?Math.max(0,n-unit.n):n

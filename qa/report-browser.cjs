@@ -57,7 +57,7 @@ const {chromium}=require('playwright'),assert=require('assert').strict,fs=requir
     act('pick:0');act('log')
    });
    await click('fold','#dialog');assert(await fits());
-   for(const word of ['壓制對手事件','投入 2 Ops','d10 擲出','E33','發動事件','先結算事件','日軍事件由藍方決定','鐵路','放點增兵','支付 1 Ops'])assert((await visible()).includes(word),word+'\n'+await visible());
+   for(const word of ['壓制對手事件','投入 2 Ops','d10 擲出','E33','發動事件','先結算事件','日軍事件由藍方決定','鐵路','放置影響力','支付 1 Ops'])assert((await visible()).includes(word),word+'\n'+await visible());
    await shot('actions');
    await click('log:ops','#dialog');assert.equal(await page.locator('.journalGroup').count(),2);
    await click('log:place','#dialog');assert.equal(await page.locator('.journalGroup').count(),1);

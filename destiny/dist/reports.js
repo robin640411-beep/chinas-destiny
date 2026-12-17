@@ -40,15 +40,15 @@ function battleSheet(b){
  const side=(s,role)=>{
   const list=s.support.map(v=>'<li><span>'+v.site+'<small>'+v.role+'</small></span><b>'+v.dice+'</b></li>').join('');
   return '<div class="army army'+s.side+'"><div class="armyHead"><b>'+role+' · '+title[s.side]+'</b><span>總戰力 <strong>'+s.total+'</strong></span></div>'+
-   '<ul><li><span>同格兵力</span><b>'+s.local+'</b></li>'+(list||'<li><span>'+(role==='攻方'?'外部支援':'相鄰協防')+'</span><b>無</b></li>')+'</ul>'+
-   '<div class="math"><span>兵力 <b>'+s.base+'</b></span> ＋ <span>d10 <b class="pip">'+s.roll+'</b></span>'+(s.mod?' <span>修正 '+signed(s.mod)+'</span>':'')+(s.base+s.roll+s.mod<0?' 最低為':' ＝')+' <strong>'+s.total+'</strong></div></div>'
+   '<ul><li><span>同格影響力</span><b>'+s.local+'</b></li>'+(list||'<li><span>'+(role==='攻方'?'外部支援':'相鄰協防')+'</span><b>無</b></li>')+'</ul>'+
+   '<div class="math"><span>影響力 <b>'+s.base+'</b></span> ＋ <span>d10 <b class="pip">'+s.roll+'</b></span>'+(s.mod?' <span>修正 '+signed(s.mod)+'</span>':'')+(s.base+s.roll+s.mod<0?' 最低為':' ＝')+' <strong>'+s.total+'</strong></div></div>'
  };
  return '<section class="battleSheet"><div class="fightPlace"><b>'+b.site+'</b><span>'+b.zone+'戰區　·　'+b.source+'</span></div>'+
   '<div class="matchup">'+side(b.attack,'攻方')+side(b.defense,'守方')+'</div>'+
   (b.modifiers.length?'<div class="mods">攻方修正　'+b.modifiers.join('、')+'</div>':'')+
   '<div class="verdict"><strong>'+b.tier+'　'+b.outcome+'</strong>'+(b.major?'<small>主力大戰</small>':'')+'<div>'+b.effect+'</div></div></section>'
 }
-const reportTypes={event:'事件',ops:'點數',decision:'選擇',unit:'兵力',place:'增兵',loss:'損失',convert:'收編',merit:'戰功',alert:'警戒',score:'計分',mobil:'動員',roll:'檢定',coup:'政變',outcome:'戰後',order:'順序'};
+const reportTypes={event:'事件',ops:'點數',decision:'選擇',unit:'影響力',place:'放置影響力',loss:'損失',convert:'收編',merit:'戰功',alert:'警戒',score:'計分',mobil:'動員',roll:'檢定',coup:'政變',outcome:'戰後',order:'順序'};
 function reportItem(row){
  if(row.battle)return battleSheet(row.battle);
  const type=reportTypes[row.kind];
@@ -72,7 +72,7 @@ function showJournal(filter='all',recent=false,at=-1){
  const end=at>=0?S.log.findIndex((r,i)=>i>at&&r.start):-1;
  const rows=at>=0?S.log.slice(actionStart(at),end<0?undefined:end):recent?aiRows():S.log;
  const groups=actionGroups(rows);
- const types={all:'全部',ops:'點數',event:'事件',place:'增兵',battle:'會戰',coup:'政變',mobil:'動員',score:'計分'};
+ const types={all:'全部',ops:'點數',event:'事件',place:'放置影響力',battle:'會戰',coup:'政變',mobil:'動員',score:'計分'};
  const selected=groups.filter(g=>filter==='all'||g.some(l=>l.kind===filter||filter==='ops'&&l.tag==='使用點數'||filter==='place'&&l.deployment));
  const full=!recent&&at<0;
  const tabs=full?'<div class="journalTabs">'+Object.entries(types).map(([k,v])=>btn('log:'+k,v,k===filter?'picked':'')).join('')+'</div>':'';

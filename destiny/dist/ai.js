@@ -4,7 +4,7 @@
 const levels=['入門','標準','進階'];
 const railNear=Object.fromEntries(land.map(i=>[i,near[i].filter(j=>tracks.includes(edge(i,j)))]));
 const crossRail=new Set(land.filter(i=>rail(i)&&railNear[i].some(j=>zone(j)!==zone(i))));
-function decide(t=now(),level=S.ai?.level??1){
+function decide(t=now(),level=S.ai?.level??1,forecast=false){
  const p=t.p,q=other(p),mine=S.hand[p],lead=p===R?S.vp:-S.vp;
  const hard=level===2,easy=level===0,noise=[2.65,.62,.12][level];
  const importance=[.22,.66,1][level],horizon=[0,.45,1][level],safeLead=leader()===p;
@@ -13,7 +13,7 @@ function decide(t=now(),level=S.ai?.level??1){
  function best(list,score,jitter=noise){
   let ix=-1,hi=-Infinity;
   for(let i=0;i<list.length;i++){
-   let v=score(list[i],i)+(gameRandom()-.5)*jitter;
+   let v=score(list[i],i)+(forecast?0:(gameRandom()-.5)*jitter);
    if(v>hi){hi=v;ix=i}
   }
   if(ix<0)throw Error('找不到合法決策 '+t.type);
@@ -265,7 +265,7 @@ function decide(t=now(),level=S.ai?.level??1){
    const surr3=surrenderDelta(i,toSide,vs,true),lock3=anchorLockBonus(i,vs,count(i,vs)<=f.def.length);
    const full=1.55+captures*convertV+Math.max(0,swing(i,toSide))+surr3+lock3;
    const meritCap=horizon&&S.merit[p]>=5;
-   const meritV=(meritCap?.25:2.48+(!safeLead&&S.merit[p]===0?1.15:0))+(id==='M15'?1.5:id==='L33'?3:0);
+   const meritV=meritCap?.25:2.48+(!safeLead&&S.merit[p]===0?1.15:0);
    const wipe2=captures<=2?.6*(surrenderDelta(i,null,vs,true)+anchorLockBonus(i,vs,count(i,vs)===1)):0;
    const outcomes=[-2.4-power(i,p)*1.3,-2.25,-.34,meritV+.92*field+wipe2,meritV+full];
    // d10 是 0..9，逐一算出各種比值的結果，不接觸實際擲骰。
@@ -276,7 +276,15 @@ function decide(t=now(),level=S.ai?.level??1){
    const edgeSwing=!horizon?(safeLead?-1:1)*importance*(S.ar>=maxAR()?5:1.5):
     safeLead?-horizon*(arLeft===0?15:arLeft<=2?8.5:lead>=4?4.5:2.4):
     importance*(arLeft===0?24:arLeft===1?10:arLeft===2?4.8:2.2);
-   let value=0;
+   const treaty=vs===q&&af('L36');
+   if(treaty&&lead<=-18)return -2300;
+   const front=vs===q&&af('M31')&&!S.round.m31Paid;
+   const before=lead-(treaty?2:0)-(front?1:0);
+   if(before<=-20)return -2300;
+   // L10 與 L32 依戰後地點控制判定。2:1 時必須能清掉守軍且原地有己骰。
+   const canCapture=(id==='L10'||id==='L32')&&has(i,p)&&diceControl(dice(i).filter(d=>!f.def.includes(d)))===p;
+   const shock=id==='L32'?sum(NE.filter(j=>j!==8).map(j=>Math.min(2,power(j,B))))*.86:0;
+   let value=0,ends=0;
    for(let x=0;x<10;x++)for(let y=0;y<10;y++){
     const a=Math.max(0,f.A+f.mod+x),d=f.D+y;
     const {res,raises}=battleResult(i,a,d);
@@ -284,9 +292,19 @@ function decide(t=now(),level=S.ai?.level??1){
     let sc=outcomes[res+2];
     if(raises&&S.alert<5)sc+=reopen;
     if(edge&&(raises||earns))sc+=edgeSwing;
+    if(id==='L10'||id==='L32'){
+     const taken=res===2||res===1&&canCapture&&Math.max(1,a-2*d)>=captures;
+     if(id==='L32'&&(i===8?taken:who(8)===R))sc+=shock;
+     if(id==='L10'&&taken){sc+=4.9;if(before>=18)ends++}
+    }
+    if(id==='M15'&&res>0||id==='E20'&&res===2){sc+=2.45;if(before>=19)ends++}
+    if(id==='L33'&&res>0){sc+=4.9;if(before>=18)ends++}
+    if(id==='L17'&&res<=0){sc-=2.45;if(before<=-19)ends--}
     value+=sc/100
    }
-   if(vs===q)value-=(af('L36')?3.8:0)+(af('M31')?1.75:0);
+   if(Math.abs(ends)===100)return Math.sign(ends)*2300;
+   value+=ends*.25;
+   if(vs===q)value-=(treaty?4.9:0)+(front?2.45:0);
    return value
   })
  }
@@ -313,6 +331,174 @@ function decide(t=now(),level=S.ai?.level??1){
    default:return 0
   }
  }
+ // 從受益方視角估值。只有可確定的即時勝負才用終局分數。
+ function eventVP(a,n){
+  const total=(a===R?S.vp:-S.vp)+n;
+  return total>=20?2300:total<=-20?-2300:n*2.45
+ }
+ function remaining(a,head){
+  if(head||S.ar<=0)return maxAR();
+  return Math.max(0,maxAR()-S.ar+(p===R&&a===B&&S.ar<=maxAR()?1:0))
+ }
+ function extraTurnValue(a,id,head){
+  if(S.round.extra[a]||privilege(a,8)||S.ar===9||S.round.stuck[a])return 0;
+  if(p!==a)return 1.4;
+  const left=remaining(a,head),hand=mine.filter(k=>k!==id);
+  if(hand.length+Number(S.ready&&S.diplomat===a)<=left||!hand.length)return 0;
+  if(due.length===left+1)return 7;
+  return hand.some(k=>scoring(k)||CARDS[k].col!==q&&effective(p,k)>=2)?S.turn===7?3.5:2.4:1
+ }
+ // 只在公開盤面副本執行明確列入的事件。情報、抽牌、洗牌和擲骰均不執行。
+ // 子決策使用同一個選點器，去除隨機擾動。每一步重新計算可用支援、控制及槽位。
+ function previewEvent(id,a,head){
+  const live=S,b=other(a),direction=a===R?1:-1;
+  const before=zones.map((_,z)=>boardStats(z));
+  const scale=zones.map((_,z)=>S.turn===7||held.some(k=>region(k)===z)||seenScore(z)?1.9:
+   Math.max(.55,(priority(z)+.16)*importance));
+  const knownEast=held.includes('L03')||seenScore(2);
+  const hand={R:[],B:[]};hand[p]=mine.filter(k=>k!==id);
+  try{
+   S={turn:live.turn,ar:live.ar,alert:live.alert,vp:live.vp,diplomat:live.diplomat,ready:live.ready,
+    uid:live.uid,expansion:live.expansion,fields:live.fields,pastLayouts:live.pastLayouts,hand,heads:{},
+    board:live.board.map(xs=>xs.map(d=>({...d}))),active:live.active.slice(),fired:[...live.fired,id],
+    merit:{...live.merit},mob:live.mob,out:live.out.slice(),discard:live.discard,last:id,
+    round:{...live.round,extra:{...live.round.extra},stuck:{...live.round.stuck},m31Paid:false},
+    ai:a===p?live.ai:undefined,log:[],q:[],winner:null};
+   if(CARDS[id].stay&&!af(id))S.active.push(id);
+   if(id==='L24'||id==='L33')cancel('L46');
+   if(af('M31')&&['E05','E12'].includes(id))vp(a,-1);
+   const flow=S.winner?[]:effects(id,a,p,head);
+   if(!S.winner)next(flow);
+   let mission=0;
+   while(!S.winner&&S.q.length){
+    checkActive();
+    const task=S.q.shift();
+    if(task.type==='do'){
+     // 僅執行沒有隨機性、沒有隱藏資訊的步驟。
+     if(['put','reduce','pull','convert','split','merge','vp','bonus','merit','ifSplit','from','setAlert','infiltrate','alarm','nearLoss'].includes(task.op))perform(task);
+     continue
+    }
+    if(task.type==='battle'||task.type==='coup'){
+     mission=decide(task,level,true).value;
+     break
+    }
+    if(!interactive.includes(task.type))continue;
+    const list=options(task);
+    if(!list.length)continue;
+    const decision=decide(task,level,true);
+    next(list[decision.index].steps)
+   }
+   if(S.winner)return S.winner===a?2300:-2300;
+   if(Math.abs(mission)>=500)return mission;
+   // 以整次部署前後的版圖差估值，避免多次加點重複計入同一次支配或全控。
+   let gain=(S.vp-live.vp)*direction*2.45+(S.merit[a]-live.merit[a])*2.1;
+   for(const i of all){
+    const old=live.board[i],cur=dice(i);
+    if(old.length===cur.length&&old.every((d,k)=>d.c===cur[k].c&&d.n===cur[k].n))continue;
+    const cost=xs=>sum(xs.map(d=>signFor(a,d.c)*(.57*d.n+.26)));
+    const loss=signFor(a,control(i))-signFor(a,diceControl(old));
+    gain+=cost(cur)-cost(old)+loss*(i>=40?2.5:.48)
+   }
+   for(let z=0;z<4;z++){
+    const start=before[z],end=stats(z),delta=end[a].pts-end[b].pts-start[a].pts+start[b].pts;
+    gain+=delta*scale[z];
+    if(z===2&&S.turn>=5&&!S.out.includes('L03')&&!S.discard.includes('L03')){
+     const controlGain=c=>Number(end[c].rank===3)-Number(start[c].rank===3);
+     gain+=(knownEast?18:4)*(controlGain(a)-controlGain(b))
+    }
+   }
+   return gain+mission
+  }finally{S=live}
+ }
+ function redLate(id,head){
+  const redLeft=remaining(R,head),blueLeft=remaining(B,head);
+  const future=7-S.turn,tempo=Math.min(1,(blueLeft+future*maxAR())/6);
+  if(id==='L20')return blueLeft?2.45+Math.min(2.2,blueLeft*.55):.35;
+  if(id==='L28'){
+   const denial=blueLeft?Math.min(1,.4+.16*blueLeft)*bestOf([0,1,2,3],z=>blockValue(z,false)):0;
+   return eventVP(R,1)+denial
+  }
+  const v=previewEvent(id,R,head);
+  if(Math.abs(v)>=500)return v;
+  const cancelSweep=()=>af('L46')?.6+Math.min(3,controlled(B).filter(i=>star(i)&&has(i,R)).length*1.2):0;
+  switch(id){
+   case 'L24':return v+cancelSweep()+(!done('L09')&&liveUnseen('L09')?.55*tempo:0);
+   case 'L27':{
+    const bases=controlled(R).filter(i=>!star(i)&&canAdd(i,R));
+    const split=bases.some(i=>count(i,R)===1&&power(i,R)>=3&&room(i));
+    const opportunity=future+(!S.round.land?Math.min(1,redLeft*.4):0);
+    return v+(bases.length?1.45:.45)*opportunity+(split?.7:0)*Math.min(1,opportunity)
+   }
+   case 'L29':{
+    const targets=[37,26,25].filter(i=>has(i,B)||has(i,W)).length;
+    const access=control(36)===R||canAdd(36,R)&&count(36,B)<2;
+    return v+(access?targets*.65*Math.min(1,(redLeft+future*maxAR())/5):0)
+   }
+   case 'L30':return v+extraTurnValue(R,id,head);
+   case 'L31':return v+(!done('L16')&&liveUnseen('L16')?.65*tempo:0);
+   case 'L33':return v+cancelSweep();
+   case 'L34':{
+    const cancelFleet=af('L15')?.65+1.4*tempo:0;
+    const penalty=control(26)===R?1:has(26,R)||room(26)?.35:0;
+    return v+cancelFleet+Math.min(4.6,.55*(blueLeft+future*maxAR()))*penalty
+   }
+   default:return v
+  }
+ }
+ // 估計此回合仍能阻止的放置影響力與進攻。被其他牌封鎖的區域不重複計算。
+ function blockValue(z,withBattle,level=S.alert){
+  const defender=withBattle?R:B;
+  const places=(S.round.noPlace?.[defender]||[]).includes(z)?0:
+   area(z).filter(i=>canPlace({p:defender,n:4},i)).reduce((n,i)=>n+(who(i)!==defender&&star(i)?1:.35),0);
+  const attacks=withBattle&&!pausedZone(z,level)?battleSites(battle(R,area(z),4)).length:0;
+  return Math.min(2.9,places*.31+Math.min(1.45,attacks*.57))*(.65+.35*priority(z))
+ }
+ function blueLate(id,head){
+  const redLeft=remaining(R,head),blueLeft=remaining(B,head);
+  const future=Math.min(1,(redLeft+Math.max(0,7-S.turn)*maxAR())/5);
+  const ahead=leader()===B,quiet=!S.merit.R&&!S.merit.B;
+  if(id==='L05'){
+   // 只用公開版圖及未見牌分布估計兩張情報的價值，不讀紅方手牌。
+   const loss=bestOf(ownAt(B).filter(i=>has(i,R)),i=>bestOf(of(i,R),d=>
+    resultValue(B,{i,units:damaged(dice(i),d.uid)})));
+   const pool=publicPool(),red=[...pool.unseen].filter(k=>CARDS[k].col===R).length;
+   const chance=1-(1-red/pool.count)**Math.min(2,pool.oppCards);
+   return loss+((redLeft||S.turn<7) ? .35+1.65*chance : 0)
+  }
+  if(id==='L14'){
+   const after=Math.max(2,S.alert-1);
+   const denied=redLeft?Math.min(1,.4+.16*redLeft)*bestOf([0,1,2,3],z=>blockValue(z,true,after)):0;
+   if(after===S.alert)return denied;
+   // 最低降到 2。僅雙方無戰功、回合末未再開戰才可能由 2 降到 1。
+   const noReply=p===B&&!head&&!due.length&&!redLeft&&!blueLeft&&
+    (S.ar===9||!S.round.extra.R&&!S.round.extra.B&&!privilege(R,8)&&!privilege(B,8));
+   const peaceValue=quiet&&after===2?(noReply?900:Math.max(1.6,5-.54*(redLeft+blueLeft))):.85;
+   return denied+(ahead?1:-1)*peaceValue
+  }
+  if(id==='L17'&&af('L36')&&S.vp>=18)return -eventVP(R,2);
+  const v=previewEvent(id,B,head);
+  if(Math.abs(v)>=500)return v;
+  switch(id){
+   case 'L11':{
+    const threat=has(30,R)||near[30].some(i=>has(i,R)&&!foe(i,R));
+    return v+(threat&&has(30,B)?future*(scoreStar(30)?1.65:.8):0)
+   }
+   case 'L12':return v+extraTurnValue(B,id,head);
+   case 'L15':{
+    const targets=[26,27,28,29,37,38,39].filter(i=>has(i,B)&&
+     baseSupport({p:R},i).some(j=>[24,25,35,36].includes(j)||river.includes(edge(i,j))));
+    const vulnerable=targets.reduce((n,i)=>n+(star(i)?1:.55),0);
+    const cancellation=liveUnseen('L34')?oppHoldProb(['L34']):0;
+    return v+future*Math.min(2.35,vulnerable*.7)*(1-cancellation)
+   }
+   case 'L17':{
+    if(S.alert===5)return v;
+    const projected=S.vp+(af('L36')?2:0),blueLeads=projected<0||projected===0&&S.diplomat===B;
+    return v+(blueLeads?-1:1)*((5-S.alert)*.55+(quiet&&S.alert===2?2.5:0))
+   }
+   default:return v
+  }
+ }
  // 估算卡牌效果。對方事件按受益方評分，日軍事件的操作者由出牌者決定。
  function eventValue(id,head=false){
   if(scoring(id)){
@@ -335,22 +521,32 @@ function decide(t=now(),level=S.ai?.level??1){
   let a=c===W?p:c,b=other(a),arLeft=maxAR()-Math.max(0,S.ar);
   let active=ownAt(a),theirs=ownAt(b),canSplit=active.some(i=>room(i)&&power(i,a)>1);
   if(Math.abs(lead)>=16&&directPoints(id,a,head)+(p===a?lead:-lead)>=20)return a===p?2100:-2100;
+  // 前中期含會戰、拆分或部署後得分的牌，同樣按實際可執行的步驟估值。
+  if(['E05','E06','E07','E08','E12','E15','E16','E20','E21','M14','M15','M18','M20','M21','M26','M28'].includes(id)){
+   const value=cached('deployment:'+id+':'+head,()=>{
+    let benefit=previewEvent(id,a,head);
+    if(Math.abs(benefit)>=500)return benefit;
+    if((id==='M20'||id==='M26')&&blockedByTrap(a))benefit+=3;
+    if(id==='M18'&&af('M31'))benefit+=.65;
+    if((id==='E05'||id==='M18')&&S.alert<5)benefit+=leader()===a?-1:1;
+    return benefit
+   });
+   return p===a?value:-value
+  }
+  if(id[0]==='L'&&sides.includes(c)){
+   const value=cached('late:'+id+':'+head,()=>a===B?blueLate(id,head):redLate(id,head));
+   return p===a?value:-value
+  }
   let v=CARDS[id].ops+.75;
   switch(id){
-   case 'E05':v=active.filter(i=>has(i,R)).length*1.3;break;
-   case 'E06':v=controlled(B,[26,37]).length===2?4.8:3;break;
-   case 'E08':v=who(27)===B?4.95:0;break;
    case 'E09':v=S.turn<=3?5.45:3.1;break;
    case 'E10':v=S.turn===1?4.9:3.6;break;
    case 'E11':v=ownAt(W).length?2.25:0;break;
-   case 'E12':v=south.some(i=>count(i,R)>1)?2.7:0;break;
    case 'E13':v=head?7.25:p===R?1.85:0;break;
    case 'E14':case 'M22':v=theirs.some(room)?4.8:.65;break;
-   case 'E16':v=3.45;break;
    case 'E17':v=who(38)===B?0:5.7-.5*era();break;
    case 'E18':v=5.25;break;
    case 'E19':v=1.95+(af('E10')?2.4:0)-(af('E17')?2.1:0);break;
-   case 'E20':v=theirs.some(i=>near[i].some(j=>has(j,a)))?3.3:.4;break;
    case 'E22':v=3.2+(af('E27')?1.6:0);break;
    case 'E29':v=a===B?(ownAt(W,north).length?5:0):3.2;break;
    case 'E30':v=a===B?4.4:2.5;break;
@@ -361,17 +557,12 @@ function decide(t=now(),level=S.ai?.level??1){
    case 'E35':v=canSplit?2.65:0;break;
    case 'E36':v=theirs.some(i=>count(i,b)>1&&power(i,b)<=6)?2.6:0;break;
    case 'M13':v=ownAt(Y).length?3.25:1.15;break;
-   case 'M14':v=S.merit.B?3.85:1.95;break;
-   case 'M15':v=ownAt(Y).length?4.1:1.45;break;
    case 'M16':v=S.turn===3?4.1:2.4;break;
    case 'M17':v=S.diplomat===B?5.45:3.94;break;
-   case 'M18':v=theirs.some(i=>i>=20&&!star(i))?4:0;break;
    case 'M19':case 'M29':v=arLeft?3.8+Math.min(3,arLeft*.7):.1;break;
-   case 'M20':case 'M26':v=4.65+(blockedByTrap(a)?3:0);break;
    case 'M23':v=5.4;break;
    case 'M24':v=5.6;break;
    case 'M27':v=3.95;break;
-   case 'M28':v=4.05;break;
    case 'M31':v=af('E10')&&a===R?3.1:1;break;
    case 'M32':v=S.merit[a]>S.merit[b]?(S.merit[a]>1?6.3:2.1):0;break;
    case 'M33':v=arLeft?4.75:2;break;
@@ -379,23 +570,6 @@ function decide(t=now(),level=S.ai?.level??1){
    case 'M35':v=power(34,b)-power(34,a);break;
    case 'M36':v=has(40,p)||controlled(p,[19,31,37]).length?3.35:0;break;
    case 'M37':v=ownAt(W).length?1.75:0;break;
-   case 'L05':v=1.45;break;
-   case 'L07':v=count(40,R)>=2?2.34:4.8;break;
-   case 'L10':v=ownAt(B,[31,18]).length?3.5:0;break;
-   case 'L11':v=4.3;break;
-   case 'L12':case 'L30':v=5.35;break;
-   case 'L13':case 'L16':case 'L19':v=4.6;break;
-   case 'L17':v=af('L36')?1.15:5;break;
-   case 'L18':v=fieldCount(2)?4.45:1.3;break;
-   case 'L20':v=arLeft?4.65:1;break;
-   case 'L21':v=3;break;
-   case 'L22':v=has(40,R)?6.35:0;break;
-   case 'L23':v=Math.min(3.25,controlled(B,cities).length*1.65);break;
-   case 'L24':v=(has(22,R)?6.88:0)+(af('L46')?1+controlled(B).filter(i=>star(i)&&has(i,R)).length*1.6:0);break;
-   case 'L25':v=3.4;break;
-   case 'L28':v=2+arLeft*.5;break;
-   case 'L31':v=who(12)===R&&who(14)===R?5.3:3.65;break;
-   case 'L32':case 'L33':case 'L34':v=4.9;break;
    case 'L35':v=lead>5||lead===5&&S.diplomat===p?2200:-2200;break;
    case 'L36':v=safeLead?4.1:1.2;break;
    case 'L37':v=controlled(p,dip).length*3.65||1.6;break;
@@ -571,9 +745,11 @@ function decide(t=now(),level=S.ai?.level??1){
   const head=t.type==='headline',a=legalHand(t);
   let left=S.ar===9?1:maxAR()-Math.max(0,S.ar)+1;
   let urgent=due.length>=left&&a.some(k=>due.includes(k));
+  // M33 可能交換到計分牌。L28 不補抽，封鎖放置影響力不應承擔留牌風險。
+  const cardRisk=id=>id==='M33';
   const trapRisk=horizon&&!head&&due.length>0&&left===due.length+1&&
    (S.turn>=3&&(liveUnseen(p===R?'M19':'M29')||p===B&&liveUnseen('M22'))||
-    a.some(k=>['E16','E33','M24','M33','L28'].includes(k)));
+    a.some(cardRisk));
   const mobLeft=(privilege(p,2)?2:1)-(S.round.tries?.[p]||0);
   const toxicCards=hard&&!head?a.filter(k=>k!=='C00'&&CARDS[k].col===q&&mustEvent(p,k)&&S.force[p]!==k&&eventValue(k,false)<-2.1):[];
   const mobToxic=toxicCards.filter(k=>canMobil(p,effective(p,k)));
@@ -584,7 +760,7 @@ function decide(t=now(),level=S.ai?.level??1){
    let n=effective(p,id),event=eventValue(id,head),c=CARDS[id].col,forced=mustEvent(p,id)&&S.force[p]!==id&&!S.round.stuck[p];
    const modes=head?['event']:legalModes(p,id);
    for(let mode of modes){
-    if(!head&&mode==='event'&&isExpansion(id)&&event<=0&&modes.some(m=>m!=='event'&&m!=='pass'))continue;
+    if(!head&&mode==='event'&&(c===p||isExpansion(id))&&event<=0&&modes.some(m=>m!=='event'&&m!=='pass'))continue;
     let v=mode==='event'?event:actionValue(mode,mode.startsWith('d')?4:n,id);
     if(mode!=='event'){
      // 先在己控上海立星可以讓 M39 失效，避免日軍入場。
@@ -606,8 +782,8 @@ function decide(t=now(),level=S.ai?.level??1){
      if(hard&&cleanHigh.length===1&&cleanHigh[0]===id&&left>=3&&mode==='place'&&v<4.3)
       v-=.46
     }
-    // 倒數第二輪尚有計分牌未出時，避免先發動補抽牌事件而抽到第二張計分牌導致違規留牌。
-    if(!head&&horizon&&due.length>0&&left<=due.length+1&&!scoring(id)&&(mode==='event'||forced)&&['E16','E33','M24','M33','L28'].includes(id)&&v<500)
+    // 倒數時，僅對可能增加計分牌的事件計入風險。
+    if(!head&&horizon&&due.length>0&&left<=due.length+1&&!scoring(id)&&(mode==='event'||forced)&&cardRisk(id)&&v<500)
      v-=6*horizon;
     if(scoring(id)&&!urgent&&horizon&&!head&&v<500){
      const z=region(id),st=boardStats(z),pot=hard&&left>=due.length+2?scoreSetupPotential(id,a):0;
@@ -868,7 +1044,7 @@ function decide(t=now(),level=S.ai?.level??1){
     return (hostile?2.5:-.5)-c.ops*.55-.47*eventValue(j.id)+(k?.op==='vp'?2:0)
    }
    case 'replay':return eventValue(j.id);
-   case 'block':return boardStats(j.v)[q].s+Math.max(0,-diff(j.v))*.25+priority(j.v);
+   case 'block':return blockValue(j.v,!!j.withBattle);
    case 'vp':return j.n*(j.p===p?1.9:-1.9);
    case 'random':return j.p===q?2:-1.72;
    case 'bomb':return j.p===q?5:-5;
@@ -907,6 +1083,12 @@ function decide(t=now(),level=S.ai?.level??1){
    case 'select':return menuValue(o)+.21*weight(i);
    default:return 0
   }
+ }
+ if(forecast&&(t.type==='battle'||t.type==='coup')){
+  const choices=options(t);
+  if(!choices.length)return {value:0};
+  const v=Math.max(...choices.map(choice));
+  return {value:t.type==='battle'&&Math.abs(v)<500?1.12*v:v}
  }
  if(t.type==='message'||t.type==='setup'&&!t.n)return {kind:'accept'};
  if(t.type==='extra')return {kind:mine.length?'extra':'accept'};

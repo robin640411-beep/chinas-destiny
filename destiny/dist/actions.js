@@ -123,7 +123,7 @@ function applyField(t,i){
   S.fields.push({p,i});
   beginReport(faction(p)+'選定開局戰場　'+site,p,'戰場分配');
   note('第 '+S.fields.length+' 枚／共 4 枚。'+zones[z]+'已分配。戰場可於局中花費 OP 調整。','layout',{p,site:i});
-  if(S.fields.length===4)note('四區戰場已選定，開始部署兵力。','layout');
+  if(S.fields.length===4)note('四區戰場已選定，開始部署影響力。','layout');
   return
  }
  if(!layoutSites(p,mode,ops,t.from).includes(i))throw Error('戰場不可調整');
@@ -132,7 +132,7 @@ function applyField(t,i){
   if(!from)throw Error('尚未選擇移出地');
   const changes=unique([zone(from),z]).map(k=>({k,n:fieldCount(k),a:stats(k)}));
   (S.round.layout??=[]).push({p,i,from,on:true});track('edit',S.round.layout.at(-1));
-  note(faction(p)+'花費 '+cost+' OP 執行戰略轉移，將'+zones[zone(from)]+'・'+code(from)+' '+name(from)+'的戰場永久移至'+site+'。兩地兵力不變，不立即計分。'+
+  note(faction(p)+'花費 '+cost+' OP 執行戰略轉移，將'+zones[zone(from)]+'・'+code(from)+' '+name(from)+'的戰場永久移至'+site+'。兩地影響力不變，不立即計分。'+
    (ops>cost?'剩餘 '+(ops-cost)+' OP 放棄。':''),'layout',{p,site:i,from});
   for(const {k,n,a} of changes){
    const b=stats(k),count=fieldCount(k);
@@ -375,7 +375,7 @@ function options(t=now()){
    for(const d of variants)a.push(opt(name(i)+(d?' '+d.n+' 點骰':'')+' ＋'+(t.amount||1)+(normal?'（'+(use?'外援'+(cost>1?'＋1':''):cost)+'）':''),[{...put(p,i,who,t.amount||1,!!t.newDie),uid:d?.uid,...costInfo},more,...after],i));
    if(normal&&p===R&&af('L27')&&control(i)===R&&!star(i)&&count(i,R)===1&&power(i,R)>=4&&power(i,R)<6&&room(i))a.push(opt('提前溢位，新增紅骰',[{...put(p,i,R,1,true),...costInfo},more],i))
   }
-  if(normal&&(!a.length||t.used?.length))a.push(opt(a.length?'結束增兵':'完成增兵'));
+  if(normal&&(!a.length||t.used?.length))a.push(opt(a.length?'結束放置影響力':'完成放置影響力'));
   if(!normal&&t.after&&!a.length&&used.length)a.push(opt('完成分配',substitute(t.after,'used',unique(used))))
  }
  if(type==='damage'||type==='convertPick'){
@@ -426,7 +426,7 @@ function choose(index){
  // 只記錄公開分支，絕不複製手牌選單、私下檢視結果或尚未揭曉的牌。
  if(t.type==='menu'&&!o.card&&!t.label.includes('指定下輪')&&!t.label.includes('確認政變')&&o.steps[0]?.type!=='ops')
   note(faction(t.p)+'在「'+t.label+'」選擇「'+o.label+'」。','decision');
- if(t.type==='place'&&!o.site&&t.n+t.bonus.length)note(faction(t.p)+'結束增兵，剩餘 '+(t.n+t.bonus.length)+' Ops 未使用。','ops');
+ if(t.type==='place'&&!o.site&&t.n+t.bonus.length)note(faction(t.p)+'結束放置影響力，剩餘 '+(t.n+t.bonus.length)+' Ops 未使用。','ops');
  if(t.optional&&!o.site&&o.label.includes('略過'))note(faction(t.p)+'略過剩餘效果。','decision');
  S.q.shift();next(o.steps);run()
 }

@@ -15,7 +15,7 @@ function watchSetup(){
  rivals=watching()?{...S.ai.watch.rivals}:{R:lobbyLevel,B:lobbyLevel};
  const row=p=>'<div class="rival">'+badge(p)+'<div><strong>'+title[p]+'</strong><small>'+faction(p)+' AI</small></div></div>'+
   '<div class="levelChoices" role="group" aria-label="'+faction(p)+' AI 難度">'+levels.map((v,i)=>'<button data-act="rival:'+p+':'+i+'" aria-pressed="'+(i===rivals[p])+'">'+v+'</button>').join('')+'</div>';
- popup('<div class="eyebrow">'+icon('eye')+' 觀戰模式</div><h2>AI 對 AI</h2><p>先由兩方 AI 輪流選定四區戰場，再部署兵力。每次換邊時，按下確認才會讓另一方行動。</p>'+
+ popup('<div class="eyebrow">'+icon('eye')+' 觀戰模式</div><h2>AI 對 AI</h2><p>先由兩方 AI 輪流選定四區戰場，再部署影響力。每次換邊時，按下確認才會讓另一方行動。</p>'+
   sides.map(row).join('')+(live?'<p class="warning">開始新局會取代目前的自動存檔。</p>':'')+
   btn('new:watch',live?'確認開新局並觀戰':'開始觀戰','primary wide'),'watchSetup')
 }

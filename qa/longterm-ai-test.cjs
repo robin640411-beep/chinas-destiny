@@ -21,7 +21,7 @@ function safeDecide(level=2){
  try{return decide(t,level)}finally{S=original}
 }
 
-// 1. 公開算牌前瞻：第 2 回合東北、華北、華中計分皆已移出（S.out），唯獨 E03 華東計分未出，AI 增兵優先搶進華東戰場而非已計分區。
+// 1. 公開算牌前瞻：第 2 回合東北、華北、華中計分皆已移出（S.out），唯獨 E03 華東計分未出，AI 放置影響力優先搶進華東戰場而非已計分區。
 baseBoard(2,3);
 S.out=['E01','E02','E04'];
 addPoint(5,R,true,2);   // 東北可進 04 長春★
@@ -50,7 +50,7 @@ for(const i of [20,23,28])addPoint(i,W,true,2);
 S.hand.R=['E03','E30','E31','E16'];                // E30 (3 OP) 可先在紅控一般格立星並於下輪續推支配，不應空打 E03 倒輸 1 VP
 S.q=[turn(R)];
 d=safeDecide(2);
-assert.notEqual(d.id,'E03','行動輪充裕且手上有佈局／增兵牌可改善計分時，不應提前打計分牌讓分');
+assert.notEqual(d.id,'E03','行動輪充裕且手上有佈局／放置影響力牌可改善計分時，不應提前打計分牌讓分');
 
 // 4. 動員額度保留與留毒牌過回合：本回合僅剩 1 次動員機會且手握敵方強事件牌時，用敵方強事件投動員壓制；動員已用完則留到下回合壓制。
 baseBoard(2,3);

@@ -291,7 +291,7 @@ function run(){
    if(options(t).length)break;
    S.q.shift();
    if(t.type==='damage'&&t.uids)note((t.label||'傷亡')+'已無可扣除的參戰骰，剩餘 '+t.n+' 點免扣。','loss');
-   else note((t.label||modeNames[t.type]||({damage:'扣除兵力',gain:'增援',split:'拆骰',merge:'併骰',convertPick:'收編'})[t.type]||'此步驟')+'無合法目標，略過。');
+   else note((t.label||modeNames[t.type]||({damage:'扣除影響力',gain:'增援',split:'拆骰',merge:'併骰',convertPick:'收編'})[t.type]||'此步驟')+'無合法目標，略過。');
    continue
   }
   S.q.shift();

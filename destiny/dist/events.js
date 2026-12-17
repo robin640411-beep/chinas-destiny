@@ -17,7 +17,7 @@ function effects(id,p,source,head){
  const q=other(p),r=S.round;
  const add=(a,n=1,c=p,extra={})=>gain(p,c,a,1,{amount:n,...extra}), drop=(a,n=1,c=p,times=1,optional=false)=>gain(p,c,a,times,{amount:n,newDie:true,distinct:true,optional});
  const spread=(a,n,c=p,extra={})=>gain(p,c,a,n,extra), each=(a,times,n=1,optional=true,c=p)=>gain(p,c,a,times,{amount:n,distinct:true,optional});
- const take=(a,n,c=nonY,times=1,optional=false)=>select(p,'選擇移除兵力的地點',a.filter(i=>dice(i).some(d=>match(d,c))),[damage(p,['@'],c,n)],times,optional);
+ const take=(a,n,c=nonY,times=1,optional=false)=>select(p,'選擇移除影響力的地點',a.filter(i=>dice(i).some(d=>match(d,c))),[damage(p,['@'],c,n)],times,optional);
  const at=(a,steps,times=1,optional=false)=>select(p,cardName(id),a,steps,times,optional);
  const war=(sites,limit,extra={})=>battle(p,sites,limit,id,{ignore:true,...extra}),op=(k,extra={})=>step(k,p,extra);
  const intel=(n=2)=>msg(p,'檢視'+faction(q)+'手牌','僅供'+faction(p)+'檢視。',{private:true,cards:shuffle(S.hand[q]).slice(0,n)});
@@ -148,7 +148,7 @@ function cardStep(t){
  case 'block':
   if(!r.noPlace[q].includes(t.v))r.noPlace[q].push(t.v);
   if(t.withBattle&&!r.noBattle[q].includes(t.v))r.noBattle[q].push(t.v);
-  note(faction(q)+'本回合在'+zones[t.v]+(t.withBattle?'禁止主動會戰與點數增兵。':'禁止點數增兵。'));break;
+  note(faction(q)+'本回合在'+zones[t.v]+(t.withBattle?'禁止主動會戰與點數放置影響力。':'禁止點數放置影響力。'));break;
  case 'clear':for(let j of sites)changeAt(j,'撤除'+color[c]+'骰',()=>{S.board[j]=dice(j).filter(d=>d.c!==c)});break;
  case 'bonus':if(controlled(p,sites).length===sites.length)vp(p,n,'控制'+sites.map(name).join('、')+'，');else note('未完全控制'+sites.map(name).join('、')+'，未獲加分。');break;
  case 'merit':merit(p,n);break;
@@ -184,7 +184,7 @@ function cardStep(t){
  case 'replay':removeCard(S.discard,id);next(playEvent(p,id));break;
  case 'revolt':{
   let a=near[i].filter(j=>has(j,Y));
-  next(menu(p,'軍閥起義',[opt('白骰增兵並會戰',[put(p,i,W,2),battle(p,a,0,'M37',{origin:i,vs:[Y],ignore:true})]),...(has(i,p)?[opt('發動政變',[coup(p,[i],1,{target:W,ignore:true})])]:[])]));break
+  next(menu(p,'軍閥起義',[opt('白骰增加影響力並會戰',[put(p,i,W,2),battle(p,a,0,'M37',{origin:i,vs:[Y],ignore:true})]),...(has(i,p)?[opt('發動政變',[coup(p,[i],1,{target:W,ignore:true})])]:[])]));break
  }
  case 'railMove':{
   let a=railReach(i,p);next(menu(p,'鐵路機動',[opt('沿線調動最多 3 點',[step('relocate',p,{i,sites:a,n:3,used:[]})]),opt('鐵路沿線會戰',[battle(p,land.filter(j=>rail(j)&&railReach(j,p).includes(i)),2,'L43',{origin:i,ignore:true})])]));break
@@ -197,7 +197,7 @@ function cardStep(t){
  default:throw Error(op)
  }
 }
-const modeNames={establish:'建立戰場 · 3 OP',revoke:'移除戰場 · 2 OP',shiftField:'戰略轉移 · 4 OP',place:'放點增兵',battle:'聯合會戰',coup:'政變',mobil:'政經動員',event:'發動事件',dplace:'外交放點',dcoup:'外交政變',pass:'放棄無法使用的點數'};
+const modeNames={establish:'建立戰場 · 3 OP',revoke:'移除戰場 · 2 OP',shiftField:'戰略轉移 · 4 OP',place:'放置影響力',battle:'聯合會戰',coup:'政變',mobil:'政經動員',event:'發動事件',dplace:'外交放點',dcoup:'外交政變',pass:'放棄無法使用的點數'};
 
 // 戰略佈局擴充。事件變更同樣受封鎖和駐場保護。
 const expansionIds=['E37','E38','M39','M40','M41','L46','L47','L48'];
@@ -300,7 +300,7 @@ function resolveStarEvent(t){
    if(room(27)){next(yellow);break}
    if([R,B,Y].every(k=>has(27,k))){
     const x=roll(),y=roll(),loser=x<y?R:x>y?B:null;
-    const text='上海三方同格，紅方 d10 擲出 '+x+'，藍方 d10 擲出 '+y+'。'+(loser?faction(loser)+'移除一顆骰，放入黃 3。':'平手，兵力不變。');
+    const text='上海三方同格，紅方 d10 擲出 '+x+'，藍方 d10 擲出 '+y+'。'+(loser?faction(loser)+'移除一顆骰，放入黃 3。':'平手，影響力不變。');
     note(text,'roll');
     next(msg(p,'上海租界',text,{rolls:[[R,x],[B,y]]}),loser&&step('pull',p,{i:27,uid:of(27,loser)[0].uid}),loser&&yellow);
    }else next(list('移除一顆非黃骰並放入黃 3',dice(27).filter(d=>d.c!==Y).map(d=>opt('上海 · 移除'+dieText(d),[step('pull',p,{i:27,uid:d.uid,event:id}),yellow],27))));
