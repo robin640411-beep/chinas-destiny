@@ -861,3 +861,158 @@ dialog.miDialog{width:min(1140px,97vw);height:min(900px,94dvh);max-height:95dvh;
  .miTabs .miBtn{font-size:13px}
  dialog.miDialog{padding-inline:11px}
 }
+
+/* 互動教學 */
+.lobbyLinks .tuLink{color:#ffdc97;display:flex;align-items:center;gap:6px;font-weight:700}
+.tuEntry{margin:0 0 12px;display:flex;gap:8px;flex-wrap:wrap}
+.tuEntry button{flex:1;min-width:130px}
+dialog.tuDialog{padding:0;width:min(1110px,96vw);height:min(890px,94dvh);max-height:96dvh;overflow:hidden;box-shadow:0 24px 70px #0009;background:#132634;font:16px/1.65 var(--sans);letter-spacing:0;font-variant-numeric:tabular-nums;text-align:left}
+dialog[open].tuDialog{display:flex;flex-direction:column}
+.tuDialog>.iconbtn{z-index:2;top:9px;right:10px}
+.tuDialog .tuBar,.tuDialog .tuHeading,.tuFoot,.tuDrillTop,.tuTabs,.tuRow,.tuRefs,.tuHand,.tuScene,.tuStrip,.tuDialog .tuInputs label{display:flex;align-items:center;gap:10px}
+.tuDialog .tuBar{background:#0b1a26;border-bottom:1px solid #94784d;padding:8px 60px 8px 26px;justify-content:space-between;min-height:60px}
+.tuBar>b{font:700 20px var(--song);color:#f4ce87;letter-spacing:.1em}
+.tuBar span,.tuDialog .tuMuted{font-size:14px;color:#c3ccd0}
+.tuTrack{height:3px;flex:none;background:#293d4c}
+.tuTrack i{display:block;height:100%;background:var(--gold)}
+.tuBody{padding:22px 30px 28px;outline:none;overflow:auto;overscroll-behavior:contain;scrollbar-color:#af965e #152a39;scrollbar-width:thin;flex:1}
+.tuDialog button{line-height:1.45}
+.tuTabs,.tuRow{gap:5px}
+.tuTabs button,.tuRow button,.tuTag,.tuFoot button{padding:9px 14px;font-size:15px;color:#e8e6d9;border-radius:5px}
+.tuDialog button.selected,.tuDialog .tuPrimary{background:#e8c37e;color:#16212b;font-weight:700}
+.tuDialog button.selected:hover,.tuDialog .tuPrimary:hover{background:#ffdaa0}
+.tuRow,.tuRefs,.tuScene,.tuFoot{flex-wrap:wrap}
+.tuRow{margin:12px 0}
+.tuDialog h2{font-size:clamp(25px,2.6vw,36px);line-height:1.33;margin:0}
+.tuDialog h3{display:block;font:700 19px/1.45 var(--song);color:#efca89;margin:16px 0 5px}
+.tuDialog p{font:inherit;color:#e0e4e3;line-height:1.72;margin:0}
+.tuHero{padding:22px 28px;background-color:#11212e;background-size:cover,55% auto;background-position:center,right 42%;background-repeat:no-repeat;border:1px solid #ad925d99;border-radius:5px;box-shadow:inset 0 0 0 4px #15233042}
+.tuHero div{max-width:64%;text-shadow:0 2px 5px #000}
+.tuHero small{color:var(--gold);letter-spacing:.18em;font:600 14px var(--sans)}
+.tuHero h2{margin:4px 0}
+.tuColumns{display:grid;grid-template-columns:1.1fr 1fr;align-items:start;gap:30px;margin-top:22px}
+.tuNotes,.tuDrill{min-width:0}
+.tuNotes>section:first-child h3,.tuDialog .tuHeading{margin-top:0}
+.tuDialog table{width:100%;font-size:15px;line-height:1.55;border-collapse:collapse;text-align:left;margin:12px 0;background:#12212e}
+.tuDialog td,.tuDialog th{border:1px solid #59707a77;padding:7px 10px;text-align:left;white-space:normal}
+.tuDialog th{color:#f6d299;background:#213b4c}
+.tuDialog td:first-child{color:#f8dca9;min-width:3em}
+.tuDialog details{margin:14px 0;border-block:1px solid var(--line);padding:0 2px}
+.tuDialog details[open]{padding-bottom:10px}
+.tuRefs{gap:6px;margin-top:18px}
+.tuDialog .tuTag,.tuFoot button{color:#f3cf94;background:#213849;padding:7px 12px;font-size:14px}
+.tuDialog .tuTag:hover,.tuDialog .tuFoot button:hover,.tuRow button:not(.selected):hover,.tuTabs button:not(.selected):hover{background:#365062;color:#ffde9a}
+.tuDrill{position:sticky;top:0;background:linear-gradient(#213d50,#172e3e);padding:20px 22px;border:1px solid #567384;border-radius:6px;box-shadow:0 7px 20px #06111930}
+.tuDrillTop,.tuFoot,.tuDialog .tuHeading{justify-content:space-between}
+.tuDrillTop{color:var(--gold);margin-bottom:12px}
+.tuDrillTop button,.tuDialog .tuTry{font-size:14px;color:#cfdce1;text-decoration:underline;text-underline-offset:4px;padding:6px}
+.tuDialog .tuTry{margin-top:8px}
+.tuDrill h3{color:#fff1d6;font:600 18px/1.6 var(--sans);margin:16px 0 12px;outline:none}
+.tuScene{justify-content:center;gap:8px;background:#0c1d28;padding:16px 9px;border-radius:4px;color:#edd099}
+.tuSite{text-align:center;min-width:106px;background:#efe1bf;border:2px solid #d2b16d;color:#38261b;padding:4px 7px;border-radius:5px;box-shadow:0 2px 4px #0005}
+.tuSite>b{display:block;font-size:15px;margin-bottom:2px}
+.tuSite>div{display:flex;justify-content:center;gap:4px;font-size:19px}
+.tuSite small{font-size:13px}
+.tuSlot{border:1px dashed #9d8659;width:1.42em;aspect-ratio:1;border-radius:20%}
+.tuStrip{justify-content:space-around;gap:3px;align-items:stretch}
+.tuStrip>div{flex:1;text-align:center;background:#102432;padding:10px 5px;border-bottom:2px solid #947948;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.tuStrip small{color:#c6d4da;font-size:14px;line-height:1.4}
+.tuStrip b{color:#ffdc99;font-size:18px;line-height:1.5}
+.tuHand{justify-content:center;align-items:stretch}
+.tuHand>div{border:1px solid #aa915f;color:#4d351b;background:#f0dfbd;width:46%;text-align:center;font-size:14px;padding:5px;font-weight:bold}
+.tuHand img{display:block;width:100%;height:85px;object-fit:cover}
+.tuHand b{display:block;color:#6e361b}
+.tuChoices{display:grid;gap:8px}
+.tuChoices button{display:flex;align-items:center;gap:11px;text-align:left;border:1px solid #668293;border-radius:4px;padding:11px 13px;background:#132a3a;min-height:46px}
+.tuChoices button b{font-family:Georgia,serif;color:#ecc984}
+.tuChoices button:hover{border-color:var(--gold)}
+.tuChoices button.tuWrong{background:#512d30;border-color:#ec9782}
+.tuChoices button.tuCorrect{background:#1b514d;border-color:#8ddaca;opacity:1}
+.tuReply:not(:empty){padding-top:14px;color:#edf2f4}
+.tuReply b{color:#ffdb96}
+.tuDialog .tuPrimary{width:100%;border-radius:4px;padding:12px 10px;margin-top:15px;font-size:16px}
+.tuFoot{border-top:1px solid var(--line);margin-top:24px;padding-top:16px}
+.tuDialog input[type=search]{background:#0d1e29;border:1px solid #718698;border-radius:4px;padding:10px 14px;margin-top:16px;width:100%}
+.tuDialog input::placeholder{color:#a3b5bf}
+#tuContents,#tuResults,#tuArea,.tuInputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 24px;margin-bottom:20px}
+#tuContents button{display:flex;align-items:center;gap:14px;width:100%;padding:10px 5px;border-bottom:1px solid #69849666;text-align:left}
+#tuContents span{font:17px Georgia;color:#c5a469}
+#tuContents b{margin-left:auto;color:#86dfbe}
+#tuContents .tuNow{color:#ffcf74}
+#tuArea,#tuResults,.tuInputs{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#tuResults button,#tuArea>div,.tuInputs label{padding:11px 14px;background:#203b4c;text-align:left;border-radius:4px}
+#tuResults small{display:block;color:var(--gold);font-size:14px}
+#tuResults button:hover,#tuContents button:hover{background:#294857}
+.tuDialog .tuRef{margin-top:12px;text-align:center;overflow:auto}
+.tuRef button,.tuRef img{display:block;width:100%;margin:auto}
+.tuRef button.enlarged{width:1250px}
+.tuDialog .tuRef img.printed{width:min(100%,600px);max-height:none;height:auto}
+.tuInputs{margin:20px 0}
+.tuDialog .tuInputs label{justify-content:space-between}
+.tuDialog .tuInputs input{width:20px;height:20px;accent-color:var(--gold)}
+.tuDialog .tuInputs select{font:inherit;padding:5px 12px;background:#102735;color:var(--cream);border:1px solid #69818f;border-radius:3px}
+#tuCalc{background:#0e1e2a;padding:20px;border:1px solid var(--line);border-radius:4px}
+#tuCalc .tuStrip{margin-bottom:14px}
+#tuArea>div{display:flex;align-items:stretch;padding:0}
+#tuArea>div.tuOwnB{background:#1b4674}
+#tuArea>div.tuOwnR{background:#79352f}
+#tuArea button:first-child{flex:1;text-align:left;padding:10px}
+#tuArea button+button{width:50px;border-left:1px solid #ffffff30;color:#ffdb78;font-size:22px}
+.tuEnd{max-width:490px;text-align:center;margin:10vh auto}
+.tuEnd h2{margin:20px 0}
+@media(max-width:880px){
+ .tuBody{padding:18px}.tuColumns{gap:16px;grid-template-columns:1fr 1fr}.tuDrill{padding:14px}.tuHero div{max-width:76%}.tuBar span{display:none}
+ .tuDialog .tuInputs label{padding:10px}
+}
+@media(max-width:730px){
+ dialog.tuDialog{height:96dvh;width:97vw;max-width:97vw;max-height:96dvh}
+ .tuDialog .tuBar{padding:5px 9px 6px;flex-wrap:wrap;gap:1px}
+ .tuBar>b{font-size:17px;padding:6px 5px}.tuBar span{display:block;position:absolute;top:10px;right:52px}
+ .tuTabs{width:100%;justify-content:space-between;gap:2px}
+ .tuTabs button,.tuRow button{flex:auto;font-size:14px;padding:8px 6px}
+ .tuHero{padding:16px;background-size:cover,cover;background-position:center}
+ .tuHero div{max-width:100%;background:linear-gradient(90deg,transparent,#10233142)}
+ .tuBody{padding:12px}.tuColumns{display:flex;flex-direction:column;margin-top:14px}
+ .tuDrill,.tuNotes{width:100%;position:static}
+ .tuDialog .tuDrill{padding:13px}
+ .tuDialog td,.tuDialog th{padding:6px}.tuDialog table{font-size:14px}
+ #tuContents{grid-template-columns:1fr}#tuArea,#tuResults,.tuInputs{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .tuDialog .tuInputs label{font-size:14px;flex-wrap:wrap;padding:9px}.tuDialog .tuInputs select{padding:4px}
+ .tuStrip b{font-size:16px}.tuStrip small{font-size:13px}
+ .tuRow{gap:4px}.tuFoot button{max-width:100%;padding:8px 6px}.tuDialog .tuTag{padding:8px}
+ .tuDialog .tuHeading{flex-wrap:wrap}.tuFoot{gap:6px}.tuSite{padding:4px}
+ #tuArea button:first-child{font-size:14px;padding:7px 5px}#tuArea button+button{width:36px}
+ .tuScene{padding:12px 4px}.tuScene .tuStrip{flex:1}
+ .tuNotes{display:contents}.tuNotes>.tuRefs{order:2}.tuNotes h3,.tuNotes table,.tuNotes details{margin:0}.tuNotes>section,.tuNotes>table,.tuNotes>details{width:100%}
+}
+
+
+.tuMission{margin-top:16px;padding:14px;background:#203c4e;border-left:3px solid #ddb66c}
+.tuMission b,.tuRail small,.tuDialog .tuTip{color:#ffd38b}
+.tuRail,.tuCommands{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px}
+.tuRail{position:relative;background:#0c1d28;margin:14px 0;border-radius:4px;padding:28px 8px;gap:22px;isolation:isolate}
+.tuRail:before{content:"";position:absolute;left:16%;right:16%;top:45%;height:5px;background:repeating-linear-gradient(90deg,#b59e74 0px 10px,transparent 10px 15px);border-block:2px solid #9e875b;z-index:-1}
+.tuRail button{padding:6px;background:#193243;border:2px solid #668193;border-radius:7px}
+.tuRail button:disabled{opacity:1}.tuRail button:hover,.tuRail button.tuChosen{border-color:#ffda87;background:#3d554d}
+.tuRail .tuSite{margin-bottom:4px;min-width:125px}
+.tuRail small{font-size:14px}.tuRail .tuSite small{color:#44290b}
+.tuCommands{margin-top:16px}
+.tuCommands button{width:auto;min-width:135px;padding:10px 12px;border:1px solid #92784f;border-radius:5px;margin:0}
+.tuCommands .tuPlay{padding:0;width:190px;transition:transform .15s}
+.tuPlay .tuHand>div{width:100%}.tuCommands .tuPlay:hover{transform:translateY(-3px)}
+.tuDialog .tuTip{text-align:center;margin-top:8px}
+@media(max-width:790px){
+ .tuRail{display:grid;grid-template-columns:auto auto;gap:8px 22px;padding:10px}
+ .tuRail:before{top:25%;left:28%;right:28%;height:50%;background:none;border-right:3px dashed #b59e74;border-block:3px dashed #b59e74}
+ .tuRail button:nth-child(3){grid-column:2;grid-row:2}
+ .tuRail button{padding:3px}
+ .tuRail .tuSite{min-width:104px}
+ .tuRail small{font-size:12px}
+}
+@media(max-width:730px){
+ .tuDialog .tuTabs{gap:1px}
+ .tuDialog .tuTabs button{font-size:14px;padding:8px 3px;white-space:nowrap}
+ .tuHero div{background:transparent}
+ .tuHero{background-size:cover,cover}
+}
+
