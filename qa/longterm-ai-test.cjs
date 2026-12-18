@@ -150,5 +150,20 @@ S.hand.R=['E06','E03'];S.q=[turn(R)];
 d=safeDecide(2);
 assert.equal(d.id,'E03','強制敵方事件將破壞己方手中計分牌優勢時，應優先打出計分牌鎖定分數');
 
-console.log('PASS 10 strategic, dynamic floating & play-order AI planning scenarios!');
+// 11. E26《一二八淞滬抗戰》日軍選單估值：藍方手牌充裕時，紅方代操日軍應選「轉兵華北」而非「強攻上海」白送藍方 1 VP。
+baseBoard(1,2);
+addPoint(27,B,true,3);addPoint(14,Y,true,1);
+S.q=[menu(R,cardName('E26'),[opt('強攻上海',[menu(B,'棄掉一張 2 Ops 以上手牌',[opt('棄牌',[points(B,1)])])]),opt('轉兵華北',[put(R,14,Y,2)])])];
+d=safeDecide(2);
+assert.equal(options(now())[d.index].label,'轉兵華北','藍方手牌充裕可輕易棄牌換取 1 VP 時，紅方操作 E26 不應誤選強攻上海白送分數');
+
+// 12. E14《龍潭三傑》滲透選點估值：優先滲透低點數脆弱藍方戰場以高勝率收編奪控，避開高點數藍方重兵堡壘以防政變失敗送分。
+baseBoard(1,2);
+addPoint(26,B,true,6); // 南京★ 藍 6 堡壘（4 對 6 政變勝率僅 28%，高機率失敗送藍 1 VP）
+addPoint(23,B,true,1); // 徐州★ 藍 1 孤骰（4 對 1 政變勝率達 75%，收編即以雙紅骰奪控戰場）
+S.q=[select(R,cardName('E14'),[26,23],[put(R,'@',R,2),step('infiltrate',R,{i:'@',ops:2,safe:true})])];
+d=safeDecide(2);
+assert.equal(options(now())[d.index].site,23,'滲透事件應精準鎖定低點數敵骰戰場高勝率收編，避開高點數堡壘');
+
+console.log('PASS 12 strategic, dynamic floating, play-order & E26/infiltrate AI scenarios!');
 `)(assert);

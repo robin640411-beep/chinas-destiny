@@ -121,7 +121,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
   const more=!d||d.n+n>6&&room(i),after=more?changed(i,c):who(i);
   let v=swing(i,after)+(more?surrenderDelta(i,c)+severBonus(i,after):0),self=c===p;
   if(!self){
-   const threatens=has(i,q)?1.25:has(i,p)?-1.5:0;
+   const threatens=has(i,q)?1.25:has(i,p)?-1.5:c===Y&&p===R&&era()===0&&rail(i)?.28:0;
    return v+(c===q?-1:threatens*weight(i))+(c===W&&p===B&&has(i,B)?.7:0)
   }
   let plus=.47*n+(more?.35:0);
@@ -245,12 +245,12 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
   const front=Number(violatesFront(p,i,b.c)),before=lead-front;
   if(before<=-20)return -2300;
   const ahead=before>0||before===0&&S.diplomat===p;
-  const loss=before-coupFailureVP<=-20?2300:2.45*coupFailureVP;
+  const loss=before-coupFailureVP<=-20?2300:(hard?vpScale(q,coupFailureVP):2.45)*coupFailureVP;
   const gain=swing(i,changed(i,p,b.c))+surrenderDelta(i,p,b.c)+anchorLockBonus(i,b.c,true)+
    b.n*(b.c===q?1.47:.88)+.55;
   const winAlert=!star(i)?0:S.alert===2?(ahead?(chance>=.45?920:20):-1000):(ahead?.65:-1.65)*(S.alert===3?2.2:1)*importance;
   const failAlert=!star(i)||S.alert>=5?0:(ahead?-1.1:1.45)*(S.alert===2?2.4:1)*importance;
-  return chance*(gain+winAlert)+(1-chance)*((safe?0:harm(i,a,6))+failAlert-loss)+.25-2.45*front
+  return chance*(gain+winAlert)+(1-chance)*((safe?0:harm(i,a,6))+failAlert-loss)+(u.optional||hard?0:.25)-2.45*front
  }
  // 支援只新增不撤回。每一步以同一組合法性檢查和戰力修正比較。
  function reinforce(u){
@@ -1416,12 +1416,46 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
   if(k?.stage==='rail')return railValue(i);
   if(o.steps[2]?.stage==='rural')return ruralPlan(i)
  }
+ function infiltrateEstimate(i,addN,k){
+  const grow=of(i,p).find(d=>d.n<6),fresh=!grow,attN=grow?Math.min(6,grow.n+addN):addN;
+  const targets=dice(i).filter(b=>b.c!==p&&!(p===B&&b.c===W)&&match(b,k.target||'BYW')&&!(b.c===R&&protectedRed(i)));
+  if(!targets.length)return 0;
+  const baseOwner=fresh?changed(i,p):who(i);
+  const ev=bestOf(targets,b=>{
+   let margin=attN+k.ops-b.n+(p===R&&b.c===Y&&af('M25')?1:0)-(i===30&&p===R&&af('L11')?2:0)-(b.c===R&&af('E18')?2:0);
+   let chance=0;for(let x=0;x<10;x++)chance+=Math.max(0,Math.min(10,x+margin));chance/=100;
+   const front=Number(violatesFront(p,i,b.c)),before=lead-front;
+   if(before<=-20)return -2300;
+   const ahead=before>0||before===0&&S.diplomat===p;
+   const loss=before-coupFailureVP<=-20?2300:(hard?vpScale(q,coupFailureVP):2.45)*coupFailureVP;
+   const nAfter=c=>count(i,c)+(fresh&&c===p?1:0)+(c===p?1:0)-(c===b.c?1:0);
+   const mx=Math.max(nAfter(R),nAfter(B),nAfter(Y),nAfter(W)),ws=[R,B,Y,W].filter(c=>nAfter(c)===mx);
+   const winOwner=ws.length===1&&ws[0]!==W?ws[0]:null;
+   const convSwing=swing(i,winOwner)-swing(i,baseOwner);
+   const gain=convSwing+b.n*(b.c===q?1.47:.88)+.55;
+   const winAlert=!star(i)?0:S.alert===2?(ahead?(chance>=.45?920:20):-1000):(ahead?.65:-1.65)*(S.alert===3?2.2:1)*importance;
+   const failAlert=!star(i)||S.alert>=5?0:(ahead?-1.1:1.45)*(S.alert===2?2.4:1)*importance;
+   return chance*(gain+winAlert)+(1-chance)*((k.safe?0:-attN*.7)+failAlert-loss)-2.45*front
+  },-20);
+  return k.safe?Math.max(0,ev):ev
+ }
  function menuValue(o){
   const j=o.steps[0],k=o.steps[1],i=o.site||j?.i;
   if(!j)return 0;
   if(j.type==='ops')return actionValue(j.mode,j.ops,j.id);
   if(j.type==='battle'||j.type==='coup')return missionValue(j);
-  if(j.type==='menu')return j.label?.startsWith('棄掉一張')?(p===B?1.4:1):.85;
+  if(j.type==='menu'){
+   if(j.label?.startsWith('棄掉一張')){
+    if(j.p===q&&o.label==='強攻上海'){
+     const payP=remaining(B,false)===0&&S.ar>=maxAR()?.35:oppHoldProb([...publicPool().unseen].filter(x=>!scoring(x)&&CARDS[x].ops>=2));
+     const payVal=1.1-(hard?vpScale(B,1):2.45);
+     const shanghaiHit= (has(27,B)?harm(27,of(27,B)[0],2):0)+valueAdd(27,Y,2);
+     return payP*payVal+(1-payP)*shanghaiHit
+    }
+    return p===B?1.4:1
+   }
+   return .85
+  }
   if(j.type==='gain')return j.c===p?1.3:0;
   if(j.type==='select')return 1.2;
   if(j.type==='merge')return options(j).length?1.34:-1;
@@ -1432,7 +1466,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
    return v
   }
   switch(j.op){
-   case 'put':return valueAdd(i,j.c,j.n,j.newDie)+(k?.op==='infiltrate'?1.6:0);
+   case 'put':return valueAdd(i,j.c,j.n,j.newDie)+(k?.op==='infiltrate'?infiltrateEstimate(i,j.n||1,k):0);
    case 'pull':return harm(i,dieAt(i,j.uid),6);
    case 'reduce':{
     let v=harm(i,dieAt(i,j.uid));
@@ -1453,7 +1487,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
    case 'random':return j.p===q?2:-1.72;
    case 'bomb':return j.p===q?5:-5;
    case 'warlord':return weight(i)+power(i,W);
-   case 'revolt':return near[i].filter(l=>has(l,Y)).length+power(i,W)*.58+(has(i,p)?2:0);
+   case 'revolt':return near[i].filter(l=>has(l,Y)).length+power(i,W)*.58+(p===R&&has(i,R)?2:0);
    case 'railMove':return power(i,p)+railReach(i,p).length*.32;
    case 'relocate':return j.sites.length?1:-1;
    case 'cut':return sum(j.edges[0].split('-').map(Number).map(l=>power(l,q)-power(l,p)));

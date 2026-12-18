@@ -189,7 +189,7 @@ function startOps({p,id,mode,ops}){
 function coupPairs({p,sites=land,target='RBYW',forced,safe,ignore=false}){
  return sites.flatMap(i=>{
   if(!ignore&&peace(i)||i===30&&p===R&&af('M17'))return [];
-  return of(i,p).filter(a=>!forced||a.uid===forced).flatMap(a=>dice(i).filter(b=>b.c!==p&&match(b,target)&&!(p===B&&af('E27')&&i<20&&b.c===Y)&&!(b.c===R&&protectedRed(i))).map(b=>({i,a,b})))
+  return of(i,p).filter(a=>!forced||a.uid===forced).flatMap(a=>dice(i).filter(b=>b.c!==p&&!(p===B&&b.c===W)&&match(b,target)&&!(p===B&&af('E27')&&i<20&&b.c===Y)&&!(b.c===R&&protectedRed(i))).map(b=>({i,a,b})))
  })
 }
 const coupFailureVP=1;
@@ -222,11 +222,11 @@ function doCoup(t){
 function targets(t,i){
  let {p}=t,blockY=p===B&&af('E27')&&i<20;
  if(peace(i)&&!t.ignore||(S.round.noBattle?.[p]||[]).includes(zone(i)))return [];
- if(t.vs)return t.vs.filter(c=>has(i,c)&&!(c===Y&&blockY));
+ if(t.vs)return t.vs.filter(c=>has(i,c)&&!(c===Y&&blockY)&&!(p===B&&c===W));
  if(era()===1)return !blockY&&has(i,Y)?[Y]:[];
  let a=[];
  if(has(i,other(p)))a.push(other(p));
- if(has(i,W)&&!has(i,B)&&!(p===B&&has(i,R)))a.push(W);
+ if(p===R&&has(i,W)&&!has(i,B))a.push(W);
  return a
 }
 const air=(t,i)=>t.p===B&&af('M16')&&!S.round.air&&has(i,Y);

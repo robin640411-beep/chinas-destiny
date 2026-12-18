@@ -131,7 +131,7 @@ function effects(id,p,source,head){
  case 'L38':return [each(land.filter(i=>!control(i)),3),S.alert<=3&&points(p,2)];
  case 'L39':return p===R?[each(land.filter(i=>rail(i)&&count(i,B)===1&&power(i,B)<=2),2,1,true,R),points(B,-1)]:[demand(p,2,[add([26,13],2),points(p,1)])];
  case 'L40':return [handMenu(p,'從棄牌堆重啟事件',S.discard.filter(k=>!scoring(k)&&k!=='L40'),k=>[op('replay',{id:k})])];
- case 'L41':return [major([opt('地方割據',[drop(unique([...ordinary,18,31,39,20,13]),3,W)]),opt('策反軍閥',[mission(land,2,{target:W,safe:true})])])];
+ case 'L41':return [major([opt('地方割據',[drop(unique([...ordinary,18,31,39,20,13]),3,W)]),...(p===R&&coupPairs({p,sites:land,target:W,ignore:true}).length?[opt('策反軍閥',[mission(land,2,{target:W,safe:true})])]:[])])];
  case 'L42':if(p===B){S.diplomat=B;S.ready=true;note('藍方取得外交牌，可立即使用。');return [put(p,41,B,1)]}return control(26)===R||S.vp>0?[damage(p,[41],B,2),points(p,2)]:[];
  case 'L43':r.cuts=[];cancel('M35');note('解除鐵路中斷。');return [at(controlled(p).filter(rail),[op('railMove',{i:'@'})])];
  case 'L44':return [major([opt('隨機棄掉對手一張牌',[step('random',q)]),opt('合併對手骰子',[merge(p,land,q,1,{max:5})])])];
@@ -184,7 +184,7 @@ function cardStep(t){
  case 'replay':removeCard(S.discard,id);next(playEvent(p,id));break;
  case 'revolt':{
   let a=near[i].filter(j=>has(j,Y));
-  next(menu(p,'軍閥起義',[opt('白骰增加影響力並會戰',[put(p,i,W,2),battle(p,a,0,'M37',{origin:i,vs:[Y],ignore:true})]),...(has(i,p)?[opt('發動政變',[coup(p,[i],1,{target:W,ignore:true})])]:[])]));break
+  next(menu(p,'軍閥起義',[opt('白骰增加影響力並會戰',[put(p,i,W,2),battle(p,a,0,'M37',{origin:i,vs:[Y],ignore:true})]),...(p===R&&has(i,R)?[opt('發動政變',[coup(p,[i],1,{target:W,ignore:true})])]:[])]));break
  }
  case 'railMove':{
   let a=railReach(i,p);next(menu(p,'鐵路機動',[opt('沿線調動最多 3 點',[step('relocate',p,{i,sites:a,n:3,used:[]})]),opt('鐵路沿線會戰',[battle(p,land.filter(j=>rail(j)&&railReach(j,p).includes(i)),2,'L43',{origin:i,ignore:true})])]));break

@@ -14,7 +14,7 @@ new Function('assert',code+`
   next(t);choose(0);assert.match(now().text,check);choose(0)
  }
  let countCases=0;
- for(const p of sides)for(const i of [32,33,40,41])for(const target of i>39?[other(p)]:[other(p),W,Y])
+ for(const p of sides)for(const i of [32,33,40,41])for(const target of i>39?[other(p)]:p===B?[R,Y]:[B,W,Y])
  for(const safe of [false,true])for(const diff of [-1,0,1]){
   const ops=i>39?4:0;
   setup(p,i,target,2+diff,2+ops);confirm(coup(p,[i],ops,{safe}));

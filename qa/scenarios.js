@@ -81,7 +81,18 @@ fresh();S.turn=4;S.q=[msg(R,'end','')];for(let i of land)if(!has(i,B)&&pool(B))a
 // 新增 10 項規則精確度迴歸驗證（E27 跨期與同格目標、M31/L36 同格多色與政變扣分、中期會戰限黃骰、停火區事件破規、滿 6 溢位與 E09/M08/M27/M19/L14+L28）
 fresh();S.active=['E27'];S.turn=3;S.q=[];startRound();assert(af('E27'));assert(!targets({p:B},14).includes(Y));
 S.turn=1;S.active=['E27'];S.board[6]=[];addPoint(6,B,true,2);addPoint(6,W,true,2);addPoint(6,Y,true,1);
-assert.deepEqual(coupPairs({p:B,sites:[6]}).map(x=>x.b.c),[W]);S.board[6].shift();assert.deepEqual(targets({p:B},6),[W]);
+assert.deepEqual(coupPairs({p:B,sites:[6]}),[]);
+S.board[6]=[];addPoint(6,B,true,2);addPoint(6,W,true,2);addPoint(6,R,true,1);
+assert.deepEqual(coupPairs({p:B,sites:[6]}).map(x=>x.b.c),[R]);
+for(let t=1;t<=7;t++){
+ S.turn=t;S.alert=5;S.active=[];S.board[6]=[];addPoint(6,B,true,3);addPoint(6,W,true,2);
+ assert.deepEqual(coupPairs({p:B,sites:[6]}),[],'Turn '+t+' 藍方不可對白骰政變');
+ assert(!targets({p:B},6).includes(W),'Turn '+t+' 藍方不可攻打白骰');
+ S.board[6]=[];addPoint(6,W,true,2);
+ assert(!targets({p:B},6).includes(W),'Turn '+t+' 僅有白骰時藍方亦不可攻打白骰');
+ if(t!==3&&t!==4)assert.deepEqual(targets({p:R},6),[W],'Turn '+t+' 紅方可攻打獨立白骰');
+ addPoint(6,R,true,3);assert.deepEqual(coupPairs({p:R,sites:[6]}).map(x=>x.b.c),[W],'Turn '+t+' 紅方可對白骰政變');
+}
 fresh();S.turn=3;S.active=['M31'];S.board[26]=[];addPoint(26,R,true,3);addPoint(26,B,true,2);S.q=[msg(R,'end','')];
 doCoup({p:R,i:26,ops:2,a:dice(26)[0].uid,b:dice(26)[1].uid});assert.equal(S.vp,-1);
 fresh();S.turn=5;S.active=['L36'];S.board[39]=[];addPoint(39,B,true,3);addPoint(39,R,true,2);addPoint(39,W,true,1);S.q=[msg(B,'end','')];
