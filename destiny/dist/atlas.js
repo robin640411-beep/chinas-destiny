@@ -21,7 +21,7 @@ function fieldLabel(i){
  if(choice)return faction(choice.p)+'開局選定';
  return star(i)?'起始固定戰場':scoreStar(i)?'事件計分戰場':'一般格'
 }
-const fieldDescription=i=>i<=39?'<p class="fieldNote">'+fieldLabel(i)+(protectedField(i,R)?' · L46 藍控保護':'')+(redTransferBonus(i)?' · L47 紅方攻擊 ＋1':'')+'</p>':'';
+const fieldDescription=i=>i<=39?'<p class="fieldNote">'+fieldLabel(i)+(protectedField(i,R)?' · L46 藍方控制保護':'')+(redTransferBonus(i)?' · L47 紅方攻擊 ＋1':'')+'</p>':'';
 const nodeText=i=>code(i)+' '+names[i-1]+(scoreStar(i)?' ★':'')+'　'+fieldLabel(i)+'　'+(control(i)?title[control(i)]+'控制':'無人控制');
 function node(i,eligible){
  const c=control(i),foreign=i>39,a=ally(i),active=eligible.has(i)&&!inspect,hit=scoreStar(i);

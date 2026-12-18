@@ -38,12 +38,12 @@ function fire(){
  S.q=[playEvent(p,id),msg(p,'end','')];run();finish()
 }
 function runCases(){
- // 粵漢通車。把敵控延安移到藍控石家莊，避免把己控延安移到紅控格。
+ // 粵漢通車。把敵控延安移到藍方控制石家莊，避免把己控延安移到紅方控制格。
  scenario(B,'E37',[[19,R],[16,B],[5,B]]);playAI('event');
  assert(!star(19)&&star(16)&&power(16,B)===3&&!star(5));
  scenario(B,'E37',[[19,B],[16,B],[16,R],[16,R]]);playAI('ops');assert(!done('E37'));
  scenario(B,'E37',[[26,B]]);playAI('ops');assert(!done('E37'));
- // 農村包圍城市。拆骰後當場滿足第二處控制，拆掉藍控南京，而非只看其他可增援格。
+ // 農村包圍城市。拆骰後當場滿足第二處控制，拆掉藍方控制南京，而非只看其他可增援格。
  scenario(R,'E38',[[17,R],[15,R],[15,B],[22,R],[22,B],[24,R],[26,B]]);playAI('event');
  assert(control(22)===R&&count(22,R)===2&&!star(26)&&!star(22));
  scenario(R,'E38',[[37,R],[37,B],[37,B],[22,R]]);fire();
@@ -66,7 +66,7 @@ function runCases(){
  scenario(B,'M41',[[2,Y],[4,Y],[6,Y],[5,Y],[5,B]]);fire();
  assert(S.vp===1&&star(2)&&star(4)&&star(6)&&!star(5));
  scenario(B,'M41',[[2,Y],[4,Y],[6,Y],[27,B]],[],-19,['M34']);assert.equal(decision().id,'M34');
- // 重點進攻。增援能讓南京從爭奪變成藍控，才能清剿，再保護戰場。
+ // 重點進攻。增援能讓南京從爭奪變成藍方控制，才能清剿，再保護戰場。
  scenario(B,'L46',[[26,B,5],[26,R],[22,B]]);playAI('event');
  assert(af('L46')&&count(26,B)===2&&!has(26,R)&&protectedField(26,R));
  scenario(B,'L46',[[22,B],[23,B,6],[23,B,6],[23,B,6],[25,B]]);fire();assert([22,25].some(j=>star(j)&&protectedField(j,R)));

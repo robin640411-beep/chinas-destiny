@@ -160,7 +160,7 @@ const Insights=(()=>{
    table(['卡牌','抽到','使用','頭條','主動','強制','連鎖','用 OP','動員','失效','已發動','有效','持有勝率','執行方勝率','出牌方勝率'],ids.map(id=>{
     const c=a[id]||{};return [button('card:'+id,label(id),'miText'),id==='C00'?'另持':c.draw,c.played,c.head,c.direct,c.forced,c.chain,c.ops,c.mobil,c.failed,c.fired,c.effective,pct(c.heldWon||0,c.held),pct(c.won||0,c.fired),pct(c.sourceWin||0,c.fired)]
    }),'miCards')+section('戰略佈局八張新牌 · 所選對局雙方合計',table(['事件','實際效果'],specials.map(([id,s])=>[label(id),s])))+
-   note('護星為每回合末受保護的藍控戰場格次。外交牌獨立持有，不參與抽牌統計。')
+   note('護星為每回合末受保護的藍方控制戰場格次。外交牌獨立持有，不參與抽牌統計。')
  }
  function strategy(d){
   const dist=sides.map(p=>total(Object.values(d.actions[p]),a=>a.n));
@@ -186,7 +186,7 @@ const Insights=(()=>{
    '<div class="miGeo"><div class="miScroll">'+map+'</div><div><h3>'+zones[zone(site)]+' · '+name(site)+'</h3>'+table(['指標','數值'],Object.entries(layers).map(([k,v])=>[v,[R,B,'winner'].includes(k)?pct(a[k]||0,a.samples):a[k]]))+'</div></div>'+
    section('四大戰區',table(['戰區','平均戰場數','計分次數','平均淨分（紅）','零戰場率','全控率','歸零次數','重建率','支配／全控方勝率'],d.zones.map((a,i)=>[zones[i],mean(a.fields,a.n),a.scored,mean(a.net,a.scored),pct(a.zero||0,a.n),pct(a.full||0,a.n),a.cleared,pct(a.rebuilt||0,a.cleared),pct(a.won||0,a.strong)])))+
    note('控制率及戰場比率按實際回合快照統計，重建率按每次歸零後同局是否重建。轉移兩端獨立統計，未併入建立或移除。')+
-   section(layers[heat]+'排名',table(['地點','戰區',layers[heat],'紅控','藍控','勝方控制'],sorted.map(i=>{
+   section(layers[heat]+'排名',table(['地點','戰區',layers[heat],'紅方控制','藍方控制','勝方控制'],sorted.map(i=>{
     const a=d.sites[i];return [button('pin:'+i,code(i)+' '+name(i),'miText'),zones[zone(i)],fmt(i),...['R','B','winner'].map(k=>pct(a[k]||0,a.samples))]
    })))
  }
@@ -223,7 +223,7 @@ const Insights=(()=>{
    section('#'+id.slice(0,7)+'　'+title, note(date(g.end)+'　'+modes[g.mode]+'　紅／藍 '+sidePair(...g.rating)+'　'+g.rules+'　'+(g.mode==='pair'?'':g.ai)+'　亂數種子 '+(g.partial?'續局':g.seed??'—'))+
     metrics([['結束','T'+g.turn+' · '+phase(g.ar)],['國運',score(g.vp)],['警戒',g.alert],['勝方最大落後',g.behind+' VP'],['時間',seconds(g.end-g.start)]])+
     note('開局戰場　'+g.draft.map(f=>faction(f.p)+' '+name(f.i)).join('　')))+
-   section('回合紀錄',table(['回合','國運','警戒','紅／藍控制','紅／藍戰場','影響力','動員','戰功','外交牌'],g.rounds.map(r=>[r.t,score(r.vp),r.alert,...['land','star','power','mob','merit'].map(k=>[0,1].map(j=>point(r,k,j)).join(' / ')),hue(r.dip)])))+
+   section('回合紀錄',table(['回合','國運','警戒','紅／藍方控制制','紅／藍戰場','影響力','動員','戰功','外交牌'],g.rounds.map(r=>[r.t,score(r.vp),r.alert,...['land','star','power','mob','merit'].map(k=>[0,1].map(j=>point(r,k,j)).join(' / ')),hue(r.dip)])))+
    section('會戰明細 · 攻／守',table(['回合','地點','攻／守','總戰力','擲骰','修正','結果','損失','控制變化','攻方支援','守方支援'],g.battles.map(b=>['T'+b.t+' '+phase(b.a),name(b.i),hue(b.att)+'／'+hue(b.def),b.total.join(' / '),b.roll.join(' / '),b.mod.join(' / '),b.res>0?'攻勝':b.res<0?'守勝':'兩敗俱傷',b.loss?.join(' / ')||'—',hue(b.before)+' → '+hue(b.after),...b.support.map(supporters)])))+
    section('政變明細',table(['回合','地點','發動方','擲骰','總值','結果','失敗得分方','控制變化'],g.coups.map(c=>['T'+c.t+' '+phase(c.a),name(c.i)+(c.star?' ★':''),hue(c.p),c.x+' / '+c.y,c.A+' / '+c.D,c.A>c.D?'成功':c.A===c.D?'平手失敗':'失敗',c.vp?hue(c.vpTo)+' ＋'+c.vp+' VP':'—',hue(c.before)+' → '+hue(c.after)])))+
    section('戰場變動',table(['回合','行動方','來源','操作','地點','所屬區剩餘戰場'],g.edits.map(([t,p,i,on,from,ev,n,m,a])=>['T'+t+' '+phase(a),hue(p),ev?esc(label(ev)):'OP',from?'轉移':on?'建立':'移除',(from?name(from)+' → ':'')+name(i),zones[zone(i)]+' '+n+(from&&zone(from)!==zone(i)?' ／ '+zones[zone(from)]+' '+m:'')])))+

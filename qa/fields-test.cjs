@@ -154,7 +154,7 @@ assert(layoutSites(R,'shiftField',4,26).includes(27));
 applyField({p:R,mode:'shiftField',from:26,ops:4},27);assert.equal(stats(2).R.rank,3);
 applyField({p:R,mode:'shiftField',from:27,ops:4},37);assert.equal(fieldCount(2),0);assert(validFields(S));
 score(2,true);assert(!S.winner);assert.equal(stats(2).R.rank,1);assert.equal(stats(2).B.rank,1);
-// 一顆潛伏骰的價值。兩組盤面皆為紅控四地、藍控三地，唯一戰場在藍控青島。
+// 一顆潛伏骰的價值。兩組盤面皆為紅方控制四地、藍方控制三地，唯一戰場在藍方控制青島。
 S=JSON.parse(empty);addPoint(21,B,true);edit(B,21,true);
 assert.equal(control(21),B);assert.equal(stats(2).R.n,4);assert.equal(stats(2).B.n,3);
 assert(!layoutSites(R,'shiftField',4).includes(21));

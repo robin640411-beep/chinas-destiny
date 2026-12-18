@@ -322,7 +322,7 @@ function resolveStarEvent(t){
   case 'sweep':next(star(i)?put(B,i,B,2):edit(i,true));break;
   case 'sweepLoss':{
    const sites=controlled(B).filter(j=>star(j)&&has(j,R));
-   if(sites.length)next(damage(B,sites,R,1,{label:'藍控戰場移除 1 點紅骰'}));break
+   if(sites.length)next(damage(B,sites,R,1,{label:'藍方控制戰場移除 1 點紅骰'}));break
   }
   case 'mediate':{
    const targets=expansionSites(id,p),choices=[];
