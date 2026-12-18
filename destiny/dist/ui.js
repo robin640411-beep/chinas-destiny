@@ -69,7 +69,7 @@ function header(){
 function compass(){
  return '<svg class="compass" viewBox="-50 -56 100 108" fill="none" stroke="currentColor"><circle r="33"/><circle r="29"/><circle r="25" stroke-dasharray="1 3"/>'+range(0,7).map(i=>'<g transform="rotate('+i*45+') scale('+(i%2?.58:1)+')"><path d="M0 -42L-7 0H7Z" fill="#f5e7c5"/><path d="M0 -42V0H7Z" fill="currentColor"/></g>').join('')+'<circle r="5" fill="#eddaaa"/><text y="-46" text-anchor="middle" fill="currentColor" font-size="11">N</text></svg>'
 }
-const actInfo={draft:'選定開局戰場',layout:'戰略佈局',gain:'分配增援',place:'放置影響力',damage:'分配損失',battle:'指定會戰目標',support:'調集支援',coup:'指定政變骰',convertPick:'選擇收編骰',split:'拆分骰子',merge:'合併骰子',headline:'暗選頭條',turn:'選擇行動牌',extra:'第九行動輪'};
+const actInfo={draft:'選定開局戰場',layout:'戰略佈局',gain:'分配增援',place:'放置影響力',damage:'分配損失',battle:'指定會戰目標',support:'調集支援',coup:'指定政變骰',convertPick:'選擇收編骰',split:'拆分骰子',merge:'合併骰子',headline:'暗選頭條',turn:'選擇行動牌',extra:'額外行動輪'};
 function timeline(){
  return '<div class="era '+viewer+' epoch'+era()+'"><div class="eraTitle"><strong>'+phases[era()]+'</strong><span>'+years[era()]+'</span></div><div class="round"><span>回合</span>'+range(1,7).map(i=>'<b class="'+(i===S.turn?'here':i<S.turn?'past':'')+'">'+i+'</b>').join('')+'</div></div>'
 }
@@ -252,6 +252,8 @@ function expansionGallery(){
 }
 function changelog(){
  const items=[
+  ['AI 更新','進階 AI 動態浮動評分與出牌順序前瞻 v5','進階 AI 不再使用固定卡牌常數，每次決策皆依當下盤面控制、天命國運逼近 20 VP 程度、大局警戒停戰臨界、剩餘回合與己方手牌即時重算全牌庫 128 張牌的行動與事件分數，並透過二步出牌順序前瞻（A → B 對比 B → A）自動規劃前置開鎖（如先打外交影響力開鎖東北民主聯軍、先打江浙財閥開鎖五次圍剿）與「先結算優勢計分牌、再處理強制負面事件」。全程嚴格遵守零隱藏資訊作弊與零預擲亂數。可在「對戰資訊」按 v5 版本篩選。'],
+  ['文字優化','政經動員第 8 格與全套卡牌／規則用語清晰化','將規則書、單頁速查表與介面中易誤解的政經動員第 8 格說明統一改為直觀的「★ 可打出留牌，多執行 1 次額外行動輪」（不限前／中／後期皆適用）；並將全遊戲與 22 張重製卡面的「兵力／放點」及「藍控／紅控／日控」簡稱全面統一為「影響力／放置或增加影響力」與「藍方控制／紅方控制／日軍控制」，同時加入素材自動快取更新機制。'],
   ['AI 更新','紅藍事件評估 v4','AI 選牌前會先在盤面副本試算增援、控制變化、會戰支援和勝負。淮海戰役、胡宗南閃擊延安等事件可直接取勝時優先考慮。也會評估剩餘行動輪、駐場效果與取消對手事件的價值。可在「對戰資訊」按 AI 版本篩選。'],
   ['用語統一','全面統一為「影響力／放置影響力」','依「骰子即影響力」設計原則，將規則書、玩家桌面速查表、9 張卡牌面（C00、E10、E28、E33、M25、M35、L14、L27、L28）及網頁遊戲介面、戰報與對戰資訊中的「兵力／增兵／放點」統一修正為「影響力／放置或增加影響力」。'],
   ['規則更新','政變失敗，對手獲得 1 VP','平手算失敗。一般地點、★ 戰場、美蘇外交格與事件政變均適用，即使目標是白骰或黃骰也一樣。保護發動骰的事件不免除失分。對手因此領先 20 VP 時立即獲勝。AI 會評估失敗送分與直接落敗的風險。'],
@@ -263,8 +265,8 @@ function changelog(){
   ['AI 進化','跨回合長程戰略佈局 AI（零隱藏牌訊作弊）','進階與標準 AI 新增六大長程規劃能力：① 依公開棄牌與移出牌動態算牌，自動將影響力轉向未出計分牌與雙重計分戰區；② 第 3、4 回合預判「1945 日本受降」（東北撤黃、關內黃轉藍 1），提前搶駐東北並清理關內日軍；③ 識別山海關、徐州、鄭州等跨區鐵路咽喉與非鐵路根據地；④ 懂得在敵控 ★ 植入 1 點潛伏骰、優先拔除己控 ★ 內的敵方孤骰保星，並能啟動「雙步連撤戰場」瓦解對手華東全控威脅；⑤ 多點放置影響力可推算 6→1 溢位奪控與連搶兩格跨越支配門檻；⑥ 整手牌序支援「先佈局奪支配、下一輪再打計分牌」、「保留動員額度與留毒牌過回合壓制敵方強事件」及警戒 2 和平終局控場。'],
   ['文件與工具','8 頁規則書、單頁速查表與觀戰／模擬器同步','內建 8 頁《戰略佈局版》正式規則書影像、A4 單頁玩家桌面速查表 PDF、AI 對 AI 逐輪觀戰席與背景 Web Worker 高速對戰模擬器均已同步至最新規則。']
  ];
- popup('<div class="eyebrow">目前更新狀態　·　戰略佈局與事件評估 v4</div><h2>更新說明</h2>'+
-  '<div class="updateBanner"><div><strong>戰略佈局版（128 張牌庫 · 事件評估 v4）</strong><small>所有新開對局、AI 觀戰與快速模擬均已套用最新規則與新版 AI 引擎；舊存檔匯入時自動維持相容。</small></div></div>'+
+ popup('<div class="eyebrow">目前更新狀態　·　戰略佈局與浮動評分 AI v5</div><h2>更新說明</h2>'+
+  '<div class="updateBanner"><div><strong>戰略佈局版（128 張牌庫 · 浮動評分與牌序 v5）</strong><small>所有新開對局、AI 觀戰與快速模擬均已套用最新規則、清晰化說明與 v5 動態浮動評分 AI；舊存檔匯入時自動維持相容。</small></div></div>'+
   '<div class="updateList">'+items.map(([tag,head,desc])=>'<article class="updateItem"><div class="updateHead"><span class="updateTag">'+tag+'</span><h3>'+head+'</h3></div><p>'+desc+'</p></article>').join('')+'</div>'+
   '<div class="modegrid">'+btn('expansion','查看新增八張卡牌','option')+btn('rules','閱讀遊戲規則','option')+'</div>','wideModal updateModal')
 }

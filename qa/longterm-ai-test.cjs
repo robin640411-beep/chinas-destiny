@@ -81,5 +81,74 @@ S.q=[turn(R)];
 d=safeDecide(2);
 assert.equal(d.mode,'revoke','無星數回合上限下，應啟動雙步連環撤星拆解對手華東全面控制');
 
-console.log('PASS 6 human-like long-term strategic AI planning scenarios!');
+// 6. 動態盤面浮動評分：同為 E35《整編與擴軍》（拆骰 2 次）與 E11《蔣桂戰爭・削藩》，隨盤面有無關鍵奪控目標而動態切換行動或事件。
+baseBoard(2,2);
+addPoint(38,R,true,1); // 僅 1 點孤骰無可拆分，E35 事件價值應浮動歸零改用點數
+S.hand.R=['E35'];S.q=[turn(R)];
+d=safeDecide(2);
+assert.notEqual(d.mode,'event','無可拆骰奪控目標時，E35 事件分數應浮動下降並改用點數');
+
+baseBoard(2,2);
+addPoint(13,W,true,2);addPoint(13,R,true,4); // 北平★ 拆為 2+2 即由紅方奪控
+addPoint(14,W,true,2);addPoint(14,R,true,4); // 天津★ 拆為 2+2 即由紅方奪控並跨入華北支配
+S.hand.R=['E35'];S.q=[turn(R)];
+d=safeDecide(2);
+assert.equal(d.mode,'event','拆骰可連奪兩處戰場並跨越支配門檻時，E35 事件分數應大幅浮動上升並發動事件');
+
+baseBoard(1,3);
+addPoint(6,W,true,4);addPoint(14,Y,true,2);addPoint(26,B,true,3); // 天津由日軍控制阻斷鐵路，東北白骰與藍方不相鄰亦無鐵路可通，E11 事件應浮動歸零
+S.hand.B=['E11'];S.q=[turn(B)];
+d=safeDecide(2);
+assert.notEqual(d.mode,'event','無相鄰或鐵路可達白骰時，E11 事件分數應浮動為 0 並改用點數');
+
+baseBoard(1,3);
+addPoint(33,B,true,3);addPoint(33,B,true,2); // 藍方控制鄭州★（鐵路直通太原★）
+addPoint(18,W,true,5);                       // 太原★ 有高點數白骰可收編奪控
+S.hand.B=['E11'];S.q=[turn(B)];
+d=safeDecide(2);
+assert.equal(d.mode,'event','鄰接高價值戰場白骰時，E11 事件分數應動態浮動上升並發動事件');
+
+// 7. 國運與大局警戒浮動評分：同為 L36《雙十協定》，領先逼近停戰時主動發動護航，落後急需反攻時改用點數避免自縛手腳。
+baseBoard(5,3);
+S.vp=7;S.alert=3;S.merit={R:0,B:0};
+addPoint(19,R,true,3);addPoint(26,B,true,3);
+S.hand.R=['L36'];S.q=[turn(R)];
+d=safeDecide(2);
+assert.equal(d.mode,'event','國運領先且警戒 3 無戰功時，L36 應高分發動事件壓低警戒至 2 並建立停戰護盾');
+
+baseBoard(5,3);
+S.vp=-7;S.alert=3;S.merit={R:0,B:0};
+addPoint(20,R,true,6);addPoint(23,B,true,2); // 紅方落後且在徐州／蚌埠具備優勢反攻條件
+S.hand.R=['L36'];S.q=[turn(R)];
+d=safeDecide(2);
+assert.notEqual(d.mode,'event','國運落後急需主動開戰破局時，L36 事件分數應浮動轉負並改用點數行動');
+
+// 8. 出牌順序二步前瞻（前置開鎖 E08 → E10）：藍方控制上海但尚未控制武漢，手握 E08《江浙財閥》與 E10《五次圍剿》，先發動 E08 事件才能解鎖下一手 E10 駐場封鎖。
+baseBoard(1,1);
+addPoint(27,B,true,3);addPoint(26,B,true,2);addPoint(38,R,true,3);addPoint(36,R,true,2);
+S.hand.B=['E10','E08'];S.q=[turn(B)];
+d=safeDecide(2);
+assert.equal(d.id,'E08','手握前置連鎖牌 E08 與 E10 時，應先出 E08 解鎖 E10');
+assert.equal(d.mode,'event','應以事件方式發動 E08 以滿足 E10 前置條件');
+
+// 9. 出牌順序二步前瞻（外交開鎖 C00 dplace → L22）：蘇聯外交格無紅骰時 L22 事件為 0，二步前瞻識別先用 C00 執行外交影響力可解鎖 L22 東北部署 6 點。
+baseBoard(5,2);
+S.diplomat=R;S.ready=true;
+addPoint(19,R,true,3);addPoint(26,B,true,4);addPoint(41,B,true,1);
+S.hand.R=['L22'];S.q=[turn(R)];
+d=safeDecide(2);
+assert.equal(d.id,'C00','手握 L22 且蘇聯外交格尚無紅骰時，應先出外交牌 C00');
+assert.equal(d.mode,'dplace','應以 C00 投入蘇聯外交影響力解鎖下一手 L22 事件');
+
+// 10. 出牌順序二步前瞻（先結算優勢計分牌、再吞強制敵方事件 E03 → E06）：紅方支配華東，手握非急迫計分牌 E03 與會讓藍方奪回南京破壞支配的強制牌 E06（本回合動員已用完），應先打 E03 鎖定支配得分。
+baseBoard(2,2);
+S.round.tries.R=1; // 動員已用完，打出 E06 必觸發藍方事件
+for(const i of [20,22,23,24])addPoint(i,R,true,3);
+addPoint(26,R,true,2);addPoint(26,R,true,1);addPoint(26,B,true,4); // 南京★ 紅 2 骰暫控，若先打 E06 藍在南京補點溢位即逆轉控制！
+addPoint(27,B,true,4);addPoint(37,B,true,3);
+S.hand.R=['E06','E03'];S.q=[turn(R)];
+d=safeDecide(2);
+assert.equal(d.id,'E03','強制敵方事件將破壞己方手中計分牌優勢時，應優先打出計分牌鎖定分數');
+
+console.log('PASS 10 strategic, dynamic floating & play-order AI planning scenarios!');
 `)(assert);

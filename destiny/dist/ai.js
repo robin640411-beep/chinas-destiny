@@ -125,7 +125,16 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
    return v+(c===q?-1:threatens*weight(i))+(c===W&&p===B&&has(i,B)?.7:0)
   }
   let plus=.47*n+(more?.35:0);
-  if(i>39)return v+plus+(has(i,q)?.88:.1);
+  if(i>39){
+   let dipBonus=has(i,q)?.88:.1;
+   if(hard){
+    if(i===40&&p===R&&count(40,R)===1&&d&&d.n>=2&&S.turn>=3&&!done('L07')&&liveUnseen('L07'))dipBonus+=d.n>=3?2.4:1.35;
+    if(i===40&&p===R&&!has(40,R)&&held.includes('L22'))dipBonus+=2.8;
+    if(who(i)===q&&after!==q&&(S.turn>=4&&(held.includes('L37')||liveUnseen('L37'))||i===41&&(af('L18')||S.turn>=4&&liveUnseen('L08')||S.turn<=3)))dipBonus+=S.turn>=4?1.75:1.15;
+    if(after===p&&who(i)!==p&&(held.includes('L37')||S.turn>=4&&liveUnseen('L37')))dipBonus+=held.includes('L37')?3.2:1.25
+   }
+   return v+plus+dipBonus
+  }
   const hostile=has(i,q),tension=near[i].filter(j=>has(j,q)||era()===1&&has(j,Y)).length;
   plus+=weight(i)*(.23+(hostile?.36:0)+Math.min(3,tension)*.09);
   if(!has(i,p)&&!near[i].some(j=>has(j,p)))plus+=.34;
@@ -166,6 +175,12 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
    const cost=placeCost(i,p,u.diplomatic)-(u.bonus.includes(ally(i))?1:0);
    const unitCost=Math.max(1,cost);
    v/=unitCost;if(!cost)v+=1.2;
+   if(hard&&u.diplomatic&&u.n>unitCost&&c===p){
+    const rem=u.n-unitCost,grow=of(i,p).find(x=>x.n<6);
+    if(i===40&&p===R&&count(40,R)===1&&grow&&7-grow.n<=Math.floor(u.n/unitCost)&&S.turn>=3&&!done('L07')&&liveUnseen('L07'))v+=1.45;
+    const otherDip=dip.filter(k=>k!==i&&canAdd(k,p)&&placeCost(k,p,true)<=rem);
+    if(otherDip.length)v+=.34*Math.max(0,...otherDip.map(k=>valueAdd(k)/placeCost(k,p,true)))
+   }
    // 多點協同推算：橋接下一格、湊滿 6 點溢位奪控，以及同一張牌連搶兩格跨越支配／全控門檻。
    if(horizon&&u.n>unitCost&&c===p&&i<=39){
     const rem=u.n-unitCost;
@@ -331,10 +346,69 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
    default:return 0
   }
  }
- // 從受益方視角估值。只有可確定的即時勝負才用終局分數。
+ // 從受益方視角估值。進階 AI 依當下國運逼近 20 VP、和平警戒臨界與終局回合動態調整每點 VP 與警戒升降價值。
+ function vpScale(a,n=1){
+  if(!hard)return 2.45;
+  const cur=a===R?S.vp:-S.vp,tot=cur+n,brink=Math.max(Math.abs(cur),Math.abs(tot));
+  const peaceEdge=S.alert===2&&Math.abs(cur)<=4?.28:S.alert===3&&Math.abs(cur)<=2?.12:0;
+  const lateEdge=S.turn===7?.22:S.turn===6?.08:0;
+  return 2.45*(1+Math.max(0,brink-12)*.045+peaceEdge+lateEdge)
+ }
  function eventVP(a,n){
   const total=(a===R?S.vp:-S.vp)+n;
-  return total>=20?2300:total<=-20?-2300:n*2.45
+  return total>=20?2300:total<=-20?-2300:n*vpScale(a,n)
+ }
+ function alertShift(a,toAlert){
+  const clamped=Math.min(5,Math.max(1,toAlert));
+  if(!hard||clamped===S.alert)return 0;
+  const cur=a===R?S.vp:-S.vp,aLeads=cur>0||cur===0&&S.diplomat===a;
+  if(clamped===1)return aLeads?2150:-2150;
+  const quiet=!S.merit.R&&!S.merit.B,step=clamped-S.alert;
+  if(step<0){
+   const truceBoost=clamped===2&&quiet?2.1:clamped<=3?.95:.55;
+   return (aLeads?1:-1.15)*(-step)*truceBoost*(1+Math.min(1.2,Math.abs(cur)*.08))
+  }
+  const unlock=S.alert===2?(quiet?2.4:1.35):.65;
+  return (aLeads?-.9:1.1)*step*unlock
+ }
+ function cloneSandbox(live,omitId){
+  const hand={R:[],B:[]};hand[p]=mine.filter(k=>k!==omitId);
+  const r=live.round;
+  return {turn:live.turn,ar:live.ar,alert:live.alert,vp:live.vp,diplomat:live.diplomat,ready:live.ready,
+   uid:live.uid,expansion:live.expansion,fields:live.fields?live.fields.slice():undefined,pastLayouts:(live.pastLayouts||[]).slice(),hand,heads:{},
+   board:live.board.map(xs=>xs.map(d=>({...d}))),active:live.active.slice(),fired:omitId?[...live.fired,omitId]:live.fired.slice(),
+   merit:{...live.merit},mob:{...live.mob},out:live.out.slice(),discard:live.discard.slice(),last:omitId||live.last,
+   round:{...r,cuts:(r.cuts||[]).slice(),layout:(r.layout||[]).slice(),fieldBlocks:r.fieldBlocks?r.fieldBlocks.slice():undefined,
+    tries:{...(r.tries||{})},extra:{...(r.extra||{})},penalty:{...(r.penalty||{})},
+    noPlace:{R:(r.noPlace?.R||[]).slice(),B:(r.noPlace?.B||[]).slice()},
+    noBattle:{R:(r.noBattle?.R||[]).slice(),B:(r.noBattle?.B||[]).slice()},
+    stuck:{...(r.stuck||{})},seen:(r.seen||[]).slice(),m31Paid:r.m31Paid||false},
+   force:{...(live.force||{})},ai:live.ai,log:[],q:[],winner:null}
+ }
+ const safeOps=['put','reduce','pull','convert','split','merge','vp','bonus','merit','ifSplit','from','setAlert','infiltrate','alarm','nearLoss','yellow','clear','lost','cut','attr','block','cardField','starEvent','march','revolt','railMove','relocate','land','passDip'];
+ function drainDeterministic(){
+  let mission=0,guard=0;
+  while(!S.winner&&S.q.length&&guard++<96){
+   checkActive();
+   const task=S.q.shift();
+   if(task.type==='do'){
+    if(safeOps.includes(task.op))perform(task);
+    continue
+   }
+   if(task.type==='battle'||task.type==='coup'){
+    mission=decide(task,level,true).value;
+    break
+   }
+   if(!interactive.includes(task.type))continue;
+   const list=options(task);
+   if(!list.length)continue;
+   const decision=decide(task,level,true),o=list[decision.index];
+   if(!o)continue;
+   if(task.type==='layout'&&task.mode==='shiftField'&&!task.from){S.q.unshift({...task,from:o.site});continue}
+   if(task.type==='layout'||task.type==='draft'){applyField(task,o.site);continue}
+   next(o.steps)
+  }
+  return mission
  }
  function remaining(a,head){
   if(head||S.ar<=0)return maxAR();
@@ -356,46 +430,41 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
   const scale=zones.map((_,z)=>S.turn===7||held.some(k=>region(k)===z)||seenScore(z)?1.9:
    Math.max(.55,(priority(z)+.16)*importance));
   const knownEast=held.includes('L03')||seenScore(2);
-  const hand={R:[],B:[]};hand[p]=mine.filter(k=>k!==id);
   try{
-   S={turn:live.turn,ar:live.ar,alert:live.alert,vp:live.vp,diplomat:live.diplomat,ready:live.ready,
-    uid:live.uid,expansion:live.expansion,fields:live.fields,pastLayouts:live.pastLayouts,hand,heads:{},
-    board:live.board.map(xs=>xs.map(d=>({...d}))),active:live.active.slice(),fired:[...live.fired,id],
-    merit:{...live.merit},mob:live.mob,out:live.out.slice(),discard:live.discard,last:id,
-    round:{...live.round,extra:{...live.round.extra},stuck:{...live.round.stuck},m31Paid:false},
-    ai:a===p?live.ai:undefined,log:[],q:[],winner:null};
+   S=cloneSandbox(live,id);S.round.m31Paid=false;S.ai=a===p?live.ai:undefined;
    if(CARDS[id].stay&&!af(id))S.active.push(id);
    if(id==='L24'||id==='L33')cancel('L46');
    if(af('M31')&&['E05','E12'].includes(id))vp(a,-1);
-   const flow=S.winner?[]:effects(id,a,p,head);
+   const flow=S.winner?[]:id==='E14'||id==='M22'?[select(a,cardName(id),land.filter(i=>(id==='E14'||i!==30)&&room(i)&&(has(i,B)||id==='M22'&&has(i,Y))),[put(a,'@',R,2),step('infiltrate',a,{i:'@',ops:2,safe:true})])]:id==='L45'?[coup(a,land,1,{ignore:true,optional:true})]:effects(id,a,p,head);
    if(!S.winner)next(flow);
-   let mission=0;
-   while(!S.winner&&S.q.length){
-    checkActive();
-    const task=S.q.shift();
-    if(task.type==='do'){
-     // 僅執行沒有隨機性、沒有隱藏資訊的步驟。
-     if(['put','reduce','pull','convert','split','merge','vp','bonus','merit','ifSplit','from','setAlert','infiltrate','alarm','nearLoss'].includes(task.op))perform(task);
-     continue
-    }
-    if(task.type==='battle'||task.type==='coup'){
-     mission=decide(task,level,true).value;
-     break
-    }
-    if(!interactive.includes(task.type))continue;
-    const list=options(task);
-    if(!list.length)continue;
-    const decision=decide(task,level,true);
-    next(list[decision.index].steps)
-   }
+   let mission=drainDeterministic();
    if(S.winner)return S.winner===a?2300:-2300;
    if(Math.abs(mission)>=500)return mission;
    // 以整次部署前後的版圖差估值，避免多次加點重複計入同一次支配或全控。
-   let gain=(S.vp-live.vp)*direction*2.45+(S.merit[a]-live.merit[a])*2.1;
+   const dVP=(S.vp-live.vp)*direction,dMerit=(S.merit[a]-live.merit[a])-(S.merit[b]-live.merit[b]);
+   let gain=dVP*vpScale(a,dVP)+dMerit*(hard?vpScale(a,dMerit)*.88:2.1);
+   const cur=a===R?live.vp:-live.vp,aLeads=cur>0||cur===0&&live.diplomat===a;
+   const quiet=!live.merit.R&&!live.merit.B;
+   if(hard&&quiet&&(S.merit.R||S.merit.B)&&live.alert===2){
+    const remAll=remaining(R,head)+remaining(B,head);
+    gain+=(aLeads?-1:1)*(remAll<=2?6.5:2.8)
+   }
+   if(hard&&S.alert!==live.alert){
+    const step=S.alert-live.alert;
+    gain+=step<0?(aLeads?1:-1.1)*(-step)*(S.alert===2&&quiet?1.8:.75):(aLeads?-.75:.95)*step*(live.alert===2?1.4:.55)
+   }
+   if(hard&&(S.diplomat!==live.diplomat||S.ready!==live.ready)){
+    if(S.diplomat===a&&live.diplomat!==a){
+     gain+=(live.ready&&remaining(b,head)>0?1.85+.35*controlled(b,dip).length:.45)+
+      (S.ready?2.35+.4*controlled(a,dip).length:live.turn<7?1.85+.35*controlled(a,dip).length:0)+
+      (live.turn===7?eventVP(a,2):live.alert===2&&live.vp===0?2.8:0)
+    }else if(S.diplomat===a&&S.ready&&!live.ready)gain+=2.35+.4*controlled(a,dip).length
+   }
+   const surrW=hard&&era()===1?(live.turn===4?.64+.36*(Math.max(0,live.ar)/maxAR()):.3):0;
    for(const i of all){
     const old=live.board[i],cur=dice(i);
     if(old.length===cur.length&&old.every((d,k)=>d.c===cur[k].c&&d.n===cur[k].n))continue;
-    const cost=xs=>sum(xs.map(d=>signFor(a,d.c)*(.57*d.n+.26)));
+    const cost=xs=>sum(xs.map(d=>signFor(a,d.c)*(.57*d.n+.26)+(d.c===Y&&surrW&&i>=10&&i<=39&&i!==30?signFor(a,B)*.42*surrW:0)));
     const loss=signFor(a,control(i))-signFor(a,diceControl(old));
     gain+=cost(cur)-cost(old)+loss*(i>=40?2.5:.48)
    }
@@ -499,6 +568,254 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
    default:return v
   }
  }
+ // 進階 AI 動態浮動評分：依當下盤面控制、天命國運／大局警戒、剩餘回合與己方手牌即時重算，不依賴固定常數。
+ function yellowFloating(id,head){
+  if(id==='E26'){
+   const shanghai=has(27,B)?resultValue(q,{i:27,units:reinforceAt(27,Y,2,of(27,B).reduce((xs,d,ix)=>ix===0?damaged(damaged(xs,d.uid),d.uid):xs,dice(27)))}):resultValue(q,{i:27,units:reinforceAt(27,Y,2)});
+   const northY=resultValue(q,{i:14,units:reinforceAt(14,Y,2)});
+   const hangzhou=who(30)===Y?resultValue(q,{i:29,units:reinforceAt(29,Y,1)}):0;
+   const pay=p===B?(mine.some(k=>k!=='E26'&&!scoring(k)&&effective(B,k)>=2)?Math.min(shanghai,2.4-eventVP(B,1)):shanghai):Math.min(shanghai,1.9);
+   return -(Math.max(pay,northY)+hangzhou)
+  }
+  if(id==='M12'){
+   const bestHit=side=>{
+    const sites=controlled(side);
+    if(!sites.length)return 1.6;
+    const hi=Math.max(...sites.map(j=>power(j,side)));
+    return Math.min(2.6,bestOf(sites.filter(j=>power(j,side)===hi),j=>{
+     const d=of(j,side)[0];
+     return -resultValue(side,{i:j,units:d?damaged(damaged(dice(j),d.uid),d.uid):dice(j)})
+    }))
+   };
+   return -(p===q?-bestHit(q):bestHit(p))
+  }
+  let v=previewEvent(id,q,head);
+  if(Math.abs(v)>=500)return -v;
+  if(id==='E27'){
+   const lockTurns=Math.max(.35,Math.max(0,5-S.turn)-1+remaining(B,head)/maxAR());
+   const blueNorth=ownAt(B,north).length*.28+(liveUnseen('E22')?.45:0);
+   v+=(q===R?1:-1)*Math.min(2.2,(.55+blueNorth)*lockTurns*.55)
+  }
+  if(id==='E28'&&remaining(p,head)>0)v+=.45;
+  if(id==='M03'&&af('E09')){
+   const span=Math.max(.35,Math.max(0,5-S.turn)-1+remaining(B,head)/maxAR());
+   v+=(q===R?1:-1)*Math.min(2.4,span*.75)
+  }
+  if(id==='M09'){
+   const span=Math.max(.3,Math.max(0,5-S.turn)-1+(remaining(R,head)+remaining(B,head))/(2*maxAR()));
+   const hit=c=>ownAt(c).filter(j=>near[j].some(k=>rail(k)&&who(k)===Y)).length;
+   v+=(hit(p)-hit(q))*.32*span
+  }
+  return -v
+ }
+ function hardFloatingEvent(id,a,head){
+  const b=other(a),aLeft=remaining(a,head),bLeft=remaining(b,head);
+  switch(id){
+   case 'E09':{
+    const base=previewEvent(id,B,head);
+    if(Math.abs(base)>=500)return base;
+    const span=Math.max(0,5-S.turn)-1+remaining(B,head)/maxAR();
+    const railReady=ownAt(B).some(rail)?1:.38;
+    const cancelDisc=era()===1&&liveUnseen('M03')?.74:.92;
+    return base+Math.min(3.4,span*1.12*railReady*cancelDisc)
+   }
+   case 'E10':{
+    const rounds=remaining(R,head)+(S.turn===1?maxAR():0);
+    if(rounds<=0)return 0;
+    const choked=south.filter(i=>(link(i,R)||i===38)&&canAdd(i,R)&&near[i].some(j=>who(j)===B)).length;
+    const contested=south.filter(i=>has(i,R)&&(has(i,B)||near[i].some(j=>has(j,B)))).length;
+    const gutian=af('E18')?1.05:liveUnseen('E18')?.4:0;
+    const cancelRisk=oppHoldProb(['E19','E32'].filter(liveUnseen));
+    return (gutian+Math.min(3.1,choked*.42+contested*.38+.65))*Math.min(1.45,rounds/6)*(1-.32*cancelRisk)
+   }
+   case 'E11':{
+    const sites=ownAt(W).filter(i=>[...near[i],...railReach(i,B)].some(j=>who(j)===B));
+    if(!sites.length)return 0;
+    return bestOf(sites,i=>bestOf(of(i,W),d=>
+     .6*resultValue(B,{i,units:dice(i).map(x=>x.uid===d.uid?{...x,c:B}:x)})+
+     .4*resultValue(B,{i,units:damaged(dice(i),d.uid)})))
+   }
+   case 'E13':{
+    if(!head)return p===R?eventVP(B,1):0;
+    if(p===B&&privilege(B,4)&&S.heads[R]){
+     const rId=S.heads[R];
+     return scoring(rId)?Math.max(1.5,-eventValue(rId,true)):Math.max(2.2,-eventValue(rId,true)+CARDS[rId].ops*.45)
+    }
+    const pool=publicPool(),strong=[...pool.unseen].filter(k=>CARDS[k].col===R&&CARDS[k].ops>=3||scoring(k)).length;
+    return 5.1+Math.min(2.8,2.6*(strong/pool.count)*Math.min(3,pool.oppCards*.4))
+   }
+   case 'E14':case 'M22':{
+    const base=previewEvent(id,R,head);
+    if(Math.abs(base)>=500)return base;
+    return base+(bLeft?(id==='E14'?1.05:.58)*Math.min(1,bLeft/4):0)
+   }
+   case 'E17':{
+    if(who(38)===B&&!room(38)&&!has(38,R))return 0;
+    const base=previewEvent(id,R,head);
+    if(Math.abs(base)>=500)return base;
+    const holdSelf=p===R&&mine.includes('E19')?.45:1;
+    const futureTurns=Math.max(0,7-S.turn)*(.42+(star(38)?0:.18))*holdSelf;
+    return base+Math.min(2.5,futureTurns)
+   }
+   case 'E18':{
+    const base=previewEvent(id,R,head);
+    if(Math.abs(base)>=500)return base;
+    const span=Math.max(.5,(7-S.turn)+aLeft/maxAR());
+    const exposed=ownAt(R).filter(i=>has(i,B)||era()===1&&has(i,Y)).length;
+    const reroll=(!af('E10')||af('M27'))?.45:.15;
+    return base+Math.min(3.6,(reroll+Math.min(1.4,exposed*.24+.32))*Math.min(2.1,span/2.6))
+   }
+   case 'E19':{
+    const base=previewEvent(id,R,head);
+    if(Math.abs(base)>=500)return base;
+    const breakChoke=af('E10')?.52*(remaining(R,head)+(S.turn===1?maxAR():0)):0;
+    const loseBase=af('E17')&&who(38)===R?Math.min(1.8,.32*(7-S.turn)):0;
+    return base+breakChoke-loseBase
+   }
+   case 'E29':{
+    const base=previewEvent(id,a,head);
+    if(Math.abs(base)>=500)return base;
+    return base+(a===R&&aLeft>0&&has(31,W)&&has(31,B)&&!peace(31)?.85:0)
+   }
+   case 'E30':{
+    if(a===B)return previewEvent(id,B,head);
+    const clearGain=sum([33,20,32].filter(i=>has(i,B)).map(i=>resultValue(R,{i,units:dice(i).filter(d=>d.c!==B)})))+
+     sum([18,31,33].map(i=>resultValue(R,{i,units:reinforceAt(i,W,2)})));
+    if(clearGain<=.2)return Math.max(0,clearGain);
+    const high=[...publicPool().unseen].filter(k=>!scoring(k)&&CARDS[k].ops>=3);
+    const pPay=oppHoldProb(high);
+    return pPay*Math.min(2.9,clearGain)+(1-pPay)*clearGain
+   }
+   case 'E32':{
+    const base=previewEvent(id,a,head);
+    if(Math.abs(base)>=500)return base;
+    const cE10=af('E10')?(a===R?1.6:-1.6):0,cE27=af('E27')?(a===B?1.2:-.8):0;
+    return base+cE10+cE27
+   }
+   case 'E33':return bLeft*(S.round.penalty[b]?.72:1.04)*(S.turn===7?1.18:1);
+   case 'E34':{
+    if(a!==p)return 2.4;
+    const targets=mine.filter(k=>k!=='E34'&&[q,Y].includes(CARDS[k].col));
+    if(!targets.length)return 0;
+    return bestOf(targets,k=>{
+     const ops=effective(p,k),actBest=Math.max(0,...legalModes(p,k).filter(m=>m!=='event'&&m!=='pass').map(m=>actionValue(m,ops,k)));
+     const saved=mustEvent(p,k)?Math.max(0,-eventValue(k,false))*(CARDS[k].col===q&&canMobil(p,ops)?.58:1):0;
+     return actBest+saved-.45
+    })
+   }
+   case 'M16':{
+    const base=previewEvent(id,B,head);
+    if(Math.abs(base)>=500)return base;
+    const span=Math.max(0,4-S.turn)+(!S.round.air?remaining(B,head)/maxAR():0);
+    return base+span*(ownAt(Y).length?1.22:.28)
+   }
+   case 'M17':{
+    const base=previewEvent(id,B,head);
+    if(Math.abs(base)>=500)return base;
+    return base+(era()<=1?1.28:0)+.78
+   }
+   case 'M19':case 'M29':{
+    if(S.turn===7&&!bLeft)return .1;
+    const activeRounds=bLeft||(S.turn<7?Math.min(3,maxAR()*.45):0);
+    const cancelCard=id==='M19'?'M26':'M20';
+    const cancelProb=liveUnseen(cancelCard)?oppHoldProb([cancelCard]):0;
+    const squeeze=bLeft>0&&bLeft<=3&&(S.turn===2||S.turn>=5)?1.15*oppHoldProb([...publicPool().unseen].filter(scoring)):0;
+    return (2.85+Math.min(2.7,activeRounds*.62)+squeeze)*(1-.38*cancelProb)
+   }
+   case 'M24':{
+    const base=previewEvent(id,R,head);
+    if(Math.abs(base)>=500)return base;
+    return base+(af('M09')?.85:0)+(bLeft?.42:0)
+   }
+   case 'M25':{
+    const base=previewEvent(id,R,head);
+    if(Math.abs(base)>=500)return base;
+    const span=Math.max(0,5-S.turn)-1+aLeft/maxAR();
+    const yFront=ownAt(Y).filter(i=>link(i,R)).length;
+    return base+Math.min(2.3,span*(.42+.32*yFront))
+   }
+   case 'M27':{
+    const placeGain=resultValue(R,{i:19,units:reinforceAt(19,R,2)});
+    const contested=[19,...near[19]].filter(i=>has(i,R)&&(has(i,B)||has(i,Y))).length;
+    const shield=Math.min(2.4,.38*(7-S.turn)+.34*contested)+(af('E18')&&af('E10')?.9:0);
+    const cycle=p===R&&mine.some(k=>k!=='M27'&&!scoring(k)&&mustEvent(R,k)&&eventValue(k,false)<-2.2)?.85:0;
+    return placeGain+shield+cycle
+   }
+   case 'M30':{
+    const base=previewEvent(id,R,head);
+    if(Math.abs(base)>=500)return base;
+    return base+(bLeft&&ownAt(R).some(i=>!star(i)&&!rail(i)&&i!==30)?.52:0)
+   }
+   case 'M31':{
+    const base=previewEvent(id,a,head);
+    if(Math.abs(base)>=500)return base;
+    const cE10=af('E10')?(a===R?1.75:-1.75):0,cE27=af('E27')?(a===B?1.25:-.85):0;
+    const truceTax=era()===0?(leader()===a?.55:-.3):.15;
+    return base+cE10+cE27+truceTax
+   }
+   case 'M32':return S.merit[a]>S.merit[b]?eventVP(a,S.merit[a]>=2?3:1):0;
+   case 'M33':{
+    const oppN=p===a?publicPool().oppCards:mine.length;
+    if(!oppN)return 0;
+    const pool=publicPool(),unseenArr=[...pool.unseen];
+    const hiRatio=unseenArr.filter(k=>!scoring(k)&&CARDS[k].ops>=3).length/pool.count;
+    const expectedCard=2.15+Math.min(2.1,2.4*(1-Math.pow(Math.max(0,1-hiRatio),Math.min(5,oppN))));
+    const lockTempo=bLeft>0?1.2:0;
+    return expectedCard+lockTempo
+   }
+   case 'M35':{
+    const base=previewEvent(id,a,head);
+    if(Math.abs(base)>=500)return base;
+    const cutDiff=[23,33].filter(j=>who(j)===b).length-[23,33].filter(j=>who(j)===a).length;
+    return base+cutDiff*.35
+   }
+   case 'M38':{
+    const base=previewEvent(id,a,head);
+    if(Math.abs(base)>=500)return base;
+    const railCut=bLeft>0&&ownAt(b).filter(rail).length>=3?.45:0;
+    return Math.max(base,railCut+1.15)
+   }
+   case 'L35':return lead>5||lead===5&&S.diplomat===p?2200:-2200;
+   case 'L36':{
+    const cur=a===R?S.vp:-S.vp,aLeads=cur>0||cur===0&&S.diplomat===a;
+    const shift=alertShift(a,Math.max(2,S.alert-1));
+    if(Math.abs(shift)>=500)return shift;
+    const shield=aLeads?eventVP(a,2)*.68:-.85;
+    return shift+shield
+   }
+   case 'L39':{
+    if(a===R)return previewEvent(id,R,head);
+    if(p===B){
+     const fodder=mine.filter(k=>k!=='L39'&&!scoring(k)&&effective(B,k)>=2);
+     if(!fodder.length)return 0;
+     const minCost=Math.min(...fodder.map(k=>mustEvent(B,k)&&eventValue(k,false)<0?Math.max(.4,effective(B,k)*.55+eventValue(k,false)*.5):effective(B,k)*.72));
+     const gainBoard=bestOf([26,13].filter(i=>canAdd(i,B)),i=>resultValue(B,{i,units:reinforceAt(i,B,2)}));
+     return Math.max(0,gainBoard+eventVP(B,1)-minCost)
+    }
+    const payProb=oppHoldProb([...publicPool().unseen].filter(k=>!scoring(k)&&CARDS[k].ops>=2));
+    return payProb*Math.max(.6,bestOf([26,13].filter(i=>canAdd(i,B)),i=>resultValue(B,{i,units:reinforceAt(i,B,2)}))+eventVP(B,1)-1.5)
+   }
+   case 'L40':{
+    const legal=S.discard.filter(k=>k!=='L40'&&!scoring(k)&&canEvent(a,k));
+    if(!legal.length)return 0;
+    return Math.max(0,...legal.map(k=>{const ev=eventValue(k,head);return a===p?ev:-ev}))
+   }
+   case 'L44':{
+    const oppN=p===a?publicPool().oppCards:mine.length;
+    const scoreDanger=oppHoldProb([...publicPool().unseen].filter(k=>scoring(k)&&(a===p?diff(region(k))<0:diff(region(k))>0)));
+    const randVal=oppN>0?Math.max(.35,2.05+(bLeft>=oppN?.85:0)-scoreDanger*1.8):0;
+    const mergeTargets=ownAt(b).filter(i=>!(b===R&&protectedRed(i)&&a===B)&&count(i,b)>=2&&power(i,b)<=5);
+    const mergeVal=bestOf(mergeTargets,i=>resultValue(a,{i,units:[...dice(i).filter(d=>d.c!==b),{c:b,n:power(i,b)}]}));
+    return Math.max(randVal,mergeVal)
+   }
+   case 'L45':{
+    const base=previewEvent(id,a,head);
+    if(Math.abs(base)>=500)return base;
+    return Math.max(0,base)+(bLeft?.55:0)
+   }
+   default:return previewEvent(id,a,head)
+  }
+ }
  // 估算卡牌效果。對方事件按受益方評分，日軍事件的操作者由出牌者決定。
  function eventValue(id,head=false){
   if(scoring(id)){
@@ -506,12 +823,14 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
    if(id==='L03'&&(a[p].rank===3||a[q].rank===3))return a[p].rank===3?2500:-2500;
    if(Math.abs(lead+d)>=20)return lead+d>0?2400:-2400;
    const left=S.ar===9?1:maxAR()-Math.max(0,S.ar)+1;
-   return 1.05+d*(d>0?1.56:1.04)+(left<=due.length+1?3.6:left<=3?1.3:0)+(head?.5:0)
+   const vScale=hard?vpScale(p,d)/2.45:1;
+   return 1.05+d*(d>0?1.56:1.04)*vScale+(left<=due.length+1?3.6:left<=3?1.3:0)+(head?.5:0)
   }
-  if(!canEvent(p,id))return 0;
+  if(id==='C00'||!canEvent(p,id))return 0;
   if(isExpansion(id))return expansionValue(id);
   let c=CARDS[id].col;
   if(c===Y){
+   if(hard)return cached('yfloat:'+id+':'+head,()=>yellowFloating(id,head));
    const loss={E23:.5,E24:has(20,p)?2:.65,E25:ownAt(p,NE).length*.78,E26:p===B?2.3:.4,E27:p===B?2.4:.65,E28:1.05,
     M01:ownAt(p,[12,13,14,16]).length*1.36,M02:ownAt(p,[26,27]).length*2.15+(p===B?1:-.6),M03:p===B&&af('E09')?2:.5,
     M04:Math.min(3.2,ownAt(p,[26,27,29,37,38]).length*1.4),M05:p===B&&has(18,B)?2.4:.65,M06:ownAt(p,[20,23,25]).length,
@@ -536,6 +855,10 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
   if(id[0]==='L'&&sides.includes(c)){
    const value=cached('late:'+id+':'+head,()=>a===B?blueLate(id,head):redLate(id,head));
    return p===a?value:-value
+  }
+  if(hard){
+   const value=cached('hfloat:'+id+':'+a+':'+head,()=>hardFloatingEvent(id,a,head));
+   return a===p?value:-value
   }
   let v=CARDS[id].ops+.75;
   switch(id){
@@ -686,10 +1009,12 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
      let g=S.mob[p]+1,m=mobil[g],pts=m[S.mob[q]<g?2:3]??0;
      let priv=[0,1.35,3.62,1.05,2.7,.9,1.46,.55,2.55][g];
      if(horizon&&g%2===0){
-      const tScale=g===8?1.15:Math.max(.28,Math.min(1.22,(8-S.turn)/4.5));
+      const noExtra=hard&&g===8&&S.turn===7&&S.ar>=maxAR()&&mine.length<=1;
+      const tScale=noExtra?0:g===8?1.15:Math.max(.28,Math.min(1.22,(8-S.turn)/4.5));
       priv*=tScale*(S.mob[q]<g?1.08:.78)
      }
-     return (10-m[1])/10*(pts*1.9+priv)+.55
+     const ptVal=hard&&pts?pts*vpScale(p,pts)*.78:pts*1.9;
+     return (10-m[1])/10*(ptVal+priv)+.55
     }
     case 'place':case 'dplace':{
      let u=T('place',p,{n:id==='C00'?4:n,diplomatic:mode==='dplace',bonus:id==='C00'&&mode==='place'?controlled(p,dip):[],id});
@@ -699,8 +1024,9 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
      let scored=raw.map(o=>({z:zone(o.site),v:placement(o.site,o.steps[0],u)})).sort((x,y)=>y.v-x.v);
      if(!horizon)return .7*budget+Math.min(4,scored[0].v)*.56+(S.turn===7?.46:0);
      // 避免同一戰區多個候選格重複計算同一次「未在場→在場／支配」門檻跳躍。
-     const urgentPlace=held.some(k=>region(k)===scored[0].z)||seenScore(scored[0].z)||S.turn>=6||scored[0].z===2&&S.turn>=5;
-     const peak=Math.min(4,scored[0].v)+(urgentPlace?Math.min(4.5,Math.max(0,scored[0].v-4)*.38*horizon):0);
+     const urgentPlace=mode==='dplace'&&hard||held.some(k=>region(k)===scored[0].z)||seenScore(scored[0].z)||S.turn>=6||scored[0].z===2&&S.turn>=5;
+     const peakScale=mode==='dplace'&&hard?.62:.38*horizon;
+     const peak=Math.min(4,scored[0].v)+(urgentPlace?Math.min(4.5,Math.max(0,scored[0].v-4)*peakScale):0);
      return .68*budget+peak*.56+(S.turn===7?.46:0)
     }
     default:return -2
@@ -755,9 +1081,10 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
   const mobToxic=toxicCards.filter(k=>canMobil(p,effective(p,k)));
   const cleanHigh=hard&&!head?a.filter(k=>k!=='C00'&&!scoring(k)&&CARDS[k].col!==q&&effective(p,k)>=3):[];
   const safeCount=hard&&!head?a.filter(k=>k!=='C00'&&!scoring(k)&&!(CARDS[k].col===q&&mustEvent(p,k)&&eventValue(k,false)<-2.8)).length:0;
-  const actions=[];
+  const actions=[],beforeEvents={};
   for(const id of a){
-   let n=effective(p,id),event=eventValue(id,head),c=CARDS[id].col,forced=mustEvent(p,id)&&S.force[p]!==id&&!S.round.stuck[p];
+   let n=effective(p,id),event=t.fastEvents&&!t.recheck.has(id)?(t.fastEvents[id]??0):eventValue(id,head),c=CARDS[id].col,forced=mustEvent(p,id)&&S.force[p]!==id&&!S.round.stuck[p];
+   beforeEvents[id]=event;
    const modes=head?['event']:legalModes(p,id);
    for(let mode of modes){
     if(!head&&mode==='event'&&(c===p||isExpansion(id))&&event<=0&&modes.some(m=>m!=='event'&&m!=='pass'))continue;
@@ -804,6 +1131,83 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
      else if(n>CARDS[opponent].ops)v+=.48
     }
     actions.push({id,mode,v})
+   }
+  }
+  if(t.peekScores)return actions;
+  // 進階 AI 出牌順序二步前瞻：在公開盤面副本試演候選第一手 A，重算剩餘手牌 B 的最佳得分差 Δ(A→B)，獎勵開鎖連鎖並懲罰誤傷己方計分或關鍵牌。
+  if(hard&&!forecast&&!head&&a.length>=2&&left>due.length+1&&!actions.some(x=>x.v>=1500)){
+   const beforeBest={},beforeMode={};
+   for(const x of actions)if(beforeBest[x.id]===undefined||x.v>beforeBest[x.id]){beforeBest[x.id]=x.v;beforeMode[x.id]=x.mode}
+   const unsafeSeq=(cardId,actor)=>['E11','E14','E26','E34','M12','M22','M27','M33','L05','L20','L40','L44','L45'].includes(cardId)||
+    cardId==='E30'&&actor===R||cardId==='L39'&&actor===B||cardId==='M39'&&!room(27)&&[R,B,Y].every(c=>has(27,c));
+   const recheck=new Set(a.filter(k=>k!=='C00'&&(scoring(k)||isExpansion(k)||!canEvent(p,k)||
+    ['E06','E08','E10','E11','E17','E19','E22','E29','E31','E32','E34','E35','E36','M16','M17','M20','M26','M27','M31','M32','M34','M36','L07','L08','L10','L15','L17','L18','L22','L23','L24','L27','L29','L31','L34','L35','L36','L37','L38','L39','L40','L42'].includes(k))));
+   const topV=Math.max(...actions.map(x=>x.v));
+   const wantDip=a.includes('C00')&&(recheck.has('L22')||recheck.has('L37')||recheck.has('M16')||recheck.has('M36')||S.turn>=4&&p===R&&count(40,R)===1&&!done('L07')&&liveUnseen('L07'));
+   const poolCands=[...actions].sort((x,y)=>y.v-x.v).filter((x,ix)=>ix<4&&x.v>=topV-4.2||wantDip&&x.id==='C00'&&x.mode==='dplace').slice(0,5);
+   const live=S,opCache=new Map(),hasE34=mine.includes('E34');
+   for(const cand of poolCands){
+    const {id,mode}=cand,c=CARDS[id].col,n=effective(p,id);
+    const forced=mustEvent(p,id)&&live.force[p]!==id&&!live.round.stuck[p];
+    if(['battle','coup','dcoup','pass'].includes(mode)&&!forced)continue;
+    const shareKey=!forced&&!scoring(id)&&mode!=='event'&&id!=='C00'&&!hasE34?mode+':'+n:'';
+    try{
+     let afterBest=shareKey?opCache.get(shareKey):null;
+     if(!afterBest){
+      S=cloneSandbox(live,shareKey||id==='C00'?null:id);S.round.m31Paid=false;S.ai=live.ai;
+      if(id==='C00'){S.ready=false;S.diplomat=q}
+      if(scoring(id)){
+       const z=region(id),st=stats(z),d=st.R.pts-st.B.pts;
+       S.out.push(id);
+       if(id==='L03'&&(st.R.rank===3||st.B.rank===3))win(st.R.rank===3?R:B,'華東全面控制');
+       else if(d)vp(d<0?B:R,Math.abs(d))
+      }else if(mode==='event'){
+       const actor=sides.includes(c)?c:c===Y?q:p;
+       if(id==='M27'){S.active.push('M27');next(put(R,19,R,2));drainDeterministic()}
+       else if(unsafeSeq(id,actor)){S=live;continue}
+       else{
+        if(CARDS[id].stay&&!af(id))S.active.push(id);
+        if(id==='L24'||id==='L33')cancel('L46');
+        if(af('M31')&&['E05','E12'].includes(id))vp(actor,-1);
+        if(!S.winner){next(effects(id,actor,p,false));drainDeterministic()}
+       }
+      }else{
+       if(mode==='mobil')S.round.tries[p]=(S.round.tries[p]||0)+1;
+       else if(mode==='place'||mode==='dplace'){
+        const free=p===R&&af('L27')&&!S.round.land&&mode==='place';
+        if(free)S.round.land=true;
+        next(T('place',p,{n:id==='C00'?4:n,diplomatic:mode==='dplace',bonus:id==='C00'&&mode==='place'?dip.filter(k=>control(k)===p):[],id}),free&&step('land',p));
+        drainDeterministic()
+       }else if(fieldCost[mode]&&layoutSites(p,mode,n).length){
+        next(T('layout',p,{id,mode,ops:n}));drainDeterministic()
+       }
+       if(!S.winner&&forced&&(mode!=='mobil'||c===Y)&&!unsafeSeq(id,q)){
+        S.fired.push(id);
+        if(CARDS[id].stay&&!af(id))S.active.push(id);
+        if(id==='L24'||id==='L33')cancel('L46');
+        next(effects(id,q,p,false));drainDeterministic()
+       }
+      }
+      if(S.winner){if(S.winner===p)cand.v+=12;else cand.v-=18;continue}
+      S.ar=Math.min(maxAR(),Math.max(1,live.ar)+1);
+      const nextActs=decide({type:'turn',p,peekScores:true,fastEvents:beforeEvents,recheck},level,true);
+      afterBest={};
+      for(const x of nextActs)if(afterBest[x.id]===undefined||x.v>afterBest[x.id])afterBest[x.id]=x.v;
+      if(shareKey)opCache.set(shareKey,afterBest)
+     }
+     let posMax=0,negScore=0,negCombo=0;
+     for(const k of a){
+      if(k===id||afterBest[k]===undefined||beforeBest[k]===undefined)continue;
+      const bVal=beforeBest[k],aVal=afterBest[k];
+      if(aVal>=1500&&bVal<1500){posMax=Math.max(posMax,14);continue}
+      if(bVal>=1500&&aVal<1500){negScore-=14;continue}
+      const delta=Math.max(-12,Math.min(12,aVal-bVal));
+      if(delta>posMax)posMax=delta;
+      if(scoring(k)&&delta<0)negScore+=delta;
+      else if(!scoring(k)&&beforeMode[k]!=='place'&&delta<-1.1)negCombo=Math.min(negCombo,delta)
+     }
+     cand.v+=posMax*.58+negScore*.72+negCombo*.42
+    }finally{S=live}
    }
   }
   const chosen=actions[best(actions,a=>a.v)];

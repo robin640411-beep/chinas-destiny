@@ -1,5 +1,5 @@
 'use strict';
-const mobText=['起點','首達 2 VP，次達 1 VP','每回合可動員兩次','首達 2 VP，次達 0 VP','先看對方頭條','首達 3 VP，次達 1 VP','可棄最後一張非計分牌','首達 4 VP，次達 2 VP','可打第九輪'];
+const mobText=['起點','首達 2 VP，次達 1 VP','每回合可動員兩次','首達 2 VP，次達 0 VP','先看對方頭條','首達 3 VP，次達 1 VP','可棄最後一張非計分牌','首達 4 VP，次達 2 VP','可打出留牌多執行一次行動輪'];
 const put=(p,i,c,n,newDie=false)=>step('put',p,{i,c,n,newDie});
 const gain=(p,c,sites,n=1,extra={})=>T('gain',p,{c,sites,n,used:[],...extra});
 const damage=(p,sites,c,n=1,extra={})=>T('damage',p,{sites,c,n,...extra});
