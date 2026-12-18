@@ -24,7 +24,7 @@ const sheet=document.createElement('style');
 sheet.textContent=%s.replace(/url[(](assets[/][^)]+)[)]/g,(_,path)=>'url('+asset(path)+')');
 document.head.append(sheet);
 """%(json.dumps(assets,separators=(',',':')),json.dumps(css,ensure_ascii=False))
-html=html.replace('<link rel="stylesheet" href="style.css">','<script>'+init+'</script>')
+html=re.sub(r'<link rel="stylesheet" href="style\.css(?:\?[^"]*)?">','<script>'+init+'</script>',html)
 def inline(m):
  code=(src/m[1]).read_text()
  if m[1]=='ui.js':
@@ -36,7 +36,7 @@ def inline(m):
  # 單檔版由同一份規則程式建立背景模擬，無須連網讀取 Worker。
  core=m[1] in ['cards.js','board.js','engine.js','actions.js','events.js','ai.js','match.js','sim-worker.js']
  return ('<script data-core>' if core else '<script>')+code+'</script>'
-html=re.sub('<script src="([^"]+)"></script>',inline,html)
+html=re.sub(r'<script src="([^"?]+)(?:\?[^"]*)?"></script>',inline,html)
 file.write_text(html)
 # Standalone tutorial edition opens directly in the course. Closing it returns to the same game.
 teaching=html.replace('<title>中國之命運 ｜ AI 對戰','<title>中國之命運 ｜ 互動教學').replace('</body></html>', '<script>TableGuide.start()</script></body></html>')

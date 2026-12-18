@@ -41,6 +41,11 @@ jobs:
           node qa/matches-test.cjs 18
           node qa/ai-test.cjs 24
 
+      - name: Stamp Cache-Busting Version
+        run: |
+          VER="${GITHUB_SHA::8}"
+          sed -i "s/data-v=\"[^\"]*\"/data-v=\"$VER\"/g; s/?v=[a-zA-Z0-9_-]*/?v=$VER/g" destiny/dist/index.html
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 

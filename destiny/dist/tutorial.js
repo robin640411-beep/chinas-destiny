@@ -4,7 +4,7 @@ const Tutorial=(()=>{
  const groups=['看懂版圖與開局','從出牌到會戰','改變局勢的行動','計分與終局'];
  const groupFor=i=>i<5?0:i<10?1:i<16?2:3;
  const lessons=[];
- const path=s=>typeof asset==='function'?asset('assets/'+s):'assets/'+s;
+ const path=s=>typeof asset==='function'?asset('assets/'+s):'assets/'+s+'?v='+(document.documentElement.dataset.v||'20261219');
  const art=id=>path('art/'+id+'.webp');
  const table=(h,...rows)=>'<table><thead><tr>'+h.split('|').map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.split('|').map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
  const site=(label,...a)=>'<div class="tuSite"><b>'+label+'</b><div>'+a.map(v=>die(v[0],Number(v[1]))).join('')+('<i class="tuSlot"></i>').repeat(3-a.length)+'</div><small>'+(a.map(v=>color[v[0]]+v[1]).join('　')||'空格')+'</small></div>';
