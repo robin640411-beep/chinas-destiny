@@ -1418,7 +1418,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
  }
  function infiltrateEstimate(i,addN,k){
   const grow=of(i,p).find(d=>d.n<6),fresh=!grow,attN=grow?Math.min(6,grow.n+addN):addN;
-  const targets=dice(i).filter(b=>b.c!==p&&!(p===B&&b.c===W)&&match(b,k.target||'BYW')&&!(b.c===R&&protectedRed(i)));
+  const targets=dice(i).filter(b=>b.c!==p&&!(p===B&&b.c===W)&&!(era()===1&&b.c===other(p))&&match(b,k.target||'BYW')&&!(b.c===R&&protectedRed(i)));
   if(!targets.length)return 0;
   const baseOwner=fresh?changed(i,p):who(i);
   const ev=bestOf(targets,b=>{

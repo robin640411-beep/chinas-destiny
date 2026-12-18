@@ -5,7 +5,7 @@ new Function('assert',code+`
  const seeded=Match.random;
  function setup(p=R,i=32,target=other(p),offense=1,defense=1){
   Match.random=seeded;fresh(1712);
-  S.board=S.board.map(()=>[]);S.turn=3;S.alert=3;S.ar=1;
+  S.board=S.board.map(()=>[]);S.turn=1;S.alert=3;S.ar=1;
   S.hand={R:[],B:[]};S.q=[msg(p,'end','')];
   addPoint(i,p,true,offense);addPoint(i,target,true,defense);
   Match.random=()=>0

@@ -189,7 +189,7 @@ function startOps({p,id,mode,ops}){
 function coupPairs({p,sites=land,target='RBYW',forced,safe,ignore=false}){
  return sites.flatMap(i=>{
   if(!ignore&&peace(i)||i===30&&p===R&&af('M17'))return [];
-  return of(i,p).filter(a=>!forced||a.uid===forced).flatMap(a=>dice(i).filter(b=>b.c!==p&&!(p===B&&b.c===W)&&match(b,target)&&!(p===B&&af('E27')&&i<20&&b.c===Y)&&!(b.c===R&&protectedRed(i))).map(b=>({i,a,b})))
+  return of(i,p).filter(a=>!forced||a.uid===forced).flatMap(a=>dice(i).filter(b=>b.c!==p&&!(p===B&&b.c===W)&&!(era()===1&&b.c===other(p))&&match(b,target)&&!(p===B&&af('E27')&&i<20&&b.c===Y)&&!(b.c===R&&protectedRed(i))).map(b=>({i,a,b})))
  })
 }
 const coupFailureVP=1;

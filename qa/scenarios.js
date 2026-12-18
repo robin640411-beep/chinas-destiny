@@ -85,13 +85,22 @@ assert.deepEqual(coupPairs({p:B,sites:[6]}),[]);
 S.board[6]=[];addPoint(6,B,true,2);addPoint(6,W,true,2);addPoint(6,R,true,1);
 assert.deepEqual(coupPairs({p:B,sites:[6]}).map(x=>x.b.c),[R]);
 for(let t=1;t<=7;t++){
- S.turn=t;S.alert=5;S.active=[];S.board[6]=[];addPoint(6,B,true,3);addPoint(6,W,true,2);
- assert.deepEqual(coupPairs({p:B,sites:[6]}),[],'Turn '+t+' 藍方不可對白骰政變');
+ S.turn=t;S.alert=5;S.active=[];S.board[6]=[];addPoint(6,B,true,3);addPoint(6,W,true,2);addPoint(6,R,true,2);
+ assert(!coupPairs({p:B,sites:[6]}).some(x=>x.b.c===W),'Turn '+t+' 藍方不可對白骰政變');
  assert(!targets({p:B},6).includes(W),'Turn '+t+' 藍方不可攻打白骰');
+ if(t===3||t===4){
+  assert.deepEqual(coupPairs({p:B,sites:[6]}),[],'Turn '+t+' 中期共同抗戰藍方不可對紅或白政變');
+  assert.deepEqual(coupPairs({p:R,sites:[6]}).map(x=>x.b.c),[W],'Turn '+t+' 中期共同抗戰紅方不可對藍政變，僅可對白／黃');
+  S.board[6]=[];addPoint(6,B,true,3);addPoint(6,R,true,2);addPoint(6,Y,true,2);
+  assert.deepEqual(coupPairs({p:B,sites:[6]}).map(x=>x.b.c),[Y],'Turn '+t+' 中期藍方只能對黃骰政變');
+  assert.deepEqual(coupPairs({p:R,sites:[6]}).map(x=>x.b.c),[Y],'Turn '+t+' 中期紅方對黃骰政變');
+ }else{
+  assert.deepEqual(coupPairs({p:B,sites:[6]}).map(x=>x.b.c),[R],'Turn '+t+' 前／後期藍方可對紅骰政變');
+  assert.deepEqual(coupPairs({p:R,sites:[6]}).map(x=>x.b.c).sort(),[B,W],'Turn '+t+' 前／後期紅方可對藍與白政變');
+ }
  S.board[6]=[];addPoint(6,W,true,2);
  assert(!targets({p:B},6).includes(W),'Turn '+t+' 僅有白骰時藍方亦不可攻打白骰');
  if(t!==3&&t!==4)assert.deepEqual(targets({p:R},6),[W],'Turn '+t+' 紅方可攻打獨立白骰');
- addPoint(6,R,true,3);assert.deepEqual(coupPairs({p:R,sites:[6]}).map(x=>x.b.c),[W],'Turn '+t+' 紅方可對白骰政變');
 }
 fresh();S.turn=3;S.active=['M31'];S.board[26]=[];addPoint(26,R,true,3);addPoint(26,B,true,2);S.q=[msg(R,'end','')];
 doCoup({p:R,i:26,ops:2,a:dice(26)[0].uid,b:dice(26)[1].uid});assert.equal(S.vp,-1);

@@ -70,7 +70,7 @@ function effects(id,p,source,head){
  case 'M10':return [take(mid.filter(i=>!star(i)&&near[i].some(j=>has(j,Y))),2,nonY,2)];
  case 'M11':{let a=[33,32,39];return [...losses(p,a,'BW',2),each(a,2,3,false,Y),op('lost',{sites:controlled(B,a)})]}
  case 'M12':return [major(sides.map(k=>opt('指定'+faction(k),[step('bomb',k)])))];
- case 'M13':return [major([...(ownAt(Y).length?[opt('制裁日偽巨頭',[take(land,2,Y),points(p,1)])]:[]),opt('特務策反',[mission(land,2,{safe:true})])])];
+ case 'M13':{const hasCoup=coupPairs({p,sites:land,ignore:true}).length>0;return [major([...(ownAt(Y).length?[opt('制裁日偽巨頭',[take(land,2,Y),points(p,1)])]:[]),...(hasCoup||!ownAt(Y).length?[opt('特務策反',[mission(land,2,{safe:true})])]:[])])]}
  case 'M14':return [add(land.filter(i=>link(i,Y)),2),S.merit.B&&points(B,1)];
  case 'M15':return [add(south),war(land,3,{vs:[Y]})];
  case 'M16':return [put(p,41,B,1)];
