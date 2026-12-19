@@ -7,6 +7,8 @@ const crossRail=new Set(land.filter(i=>rail(i)&&railNear[i].some(j=>zone(j)!==zo
 function decide(t=now(),level=S.ai?.level??1,forecast=false){
  const p=t.p,q=other(p),mine=S.hand[p],lead=p===R?S.vp:-S.vp;
  const hard=level===2,easy=level===0,noise=[2.65,.62,.12][level];
+ // 進階紅方專用修正：避免低勝率政變、落後時自壓警戒、白送藍方事件與後方空堆影響力。
+ const redHard=hard&&p===R;
  const importance=[.22,.66,1][level],horizon=[0,.45,1][level],safeLead=leader()===p;
  const memo=new Map();
  function cached(k,fn){if(!memo.has(k))memo.set(k,fn());return memo.get(k)}
@@ -143,7 +145,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
    if(!more&&has(i,p)&&who(i)===p&&!peace(i)){
     const front=hostile||tension>0;
     if(front)plus+=Math.min(.42,tension*.16)+(rail(i)&&crossRail.has(i)&&power(i,p)<4?.22:0);
-    else plus-=.18*horizon
+    else plus-=.18*horizon+(redHard?.5:0)
    }
    if(!safeLead&&S.alert<=3&&star(i)&&hostile&&who(i)!==p)plus-=1.2;
    // 戰略佈局潛伏佈子：在未受保護的敵控戰場植入第一顆己骰，取得後續撤星或轉移權。
@@ -250,7 +252,12 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
    b.n*(b.c===q?1.47:.88)+.55;
   const winAlert=!star(i)?0:S.alert===2?(ahead?(chance>=.45?920:20):-1000):(ahead?.65:-1.65)*(S.alert===3?2.2:1)*importance;
   const failAlert=!star(i)||S.alert>=5?0:(ahead?-1.1:1.45)*(S.alert===2?2.4:1)*importance;
-  return chance*(gain+winAlert)+(1-chance)*((safe?0:harm(i,a,6))+failAlert-loss)+(u.optional||hard?0:.25)-2.45*front
+  let redFix=0;
+  if(redHard){
+   if(chance<.55)redFix-=(.55-chance)*(safe?4:9);
+   if(star(i)&&!ahead&&S.alert<=3)redFix-=chance*(S.alert<=2?40:3);
+  }
+  return chance*(gain+winAlert)+(1-chance)*((safe?0:harm(i,a,6))+failAlert-loss)+(u.optional||hard?0:.25)-2.45*front+redFix
  }
  // 支援只新增不撤回。每一步以同一組合法性檢查和戰力修正比較。
  function reinforce(u){
@@ -1095,6 +1102,10 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
      if(saveShanghai)v=fieldValue(27,mode)+Math.min(3,-event);
      else if(v<500&&forced&&(mode!=='mobil'||c===Y))v+=event*(easy?.45:hard?.96:.82);
      if(mode==='mobil'&&forced&&c===q)v+=Math.min(6.4,Math.max(.32,-event*(.35+.26*horizon)));
+     if(redHard&&forced&&c===q&&v<500){
+      if(mode==='mobil')v+=Math.min(3,Math.max(0,-event*.45));
+      else if(event<0)v+=event*.3
+     }
      if(horizon&&mode==='mobil'&&mobLeft===1&&mobToxic.length&&c!==q&&v<500)v-=2.35*horizon;
      if(id==='C00'&&v<500){
       v-=S.turn===7?3.7:S.turn===6?1.04+.95*horizon:1.04;
@@ -1435,7 +1446,12 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
    const gain=convSwing+b.n*(b.c===q?1.47:.88)+.55;
    const winAlert=!star(i)?0:S.alert===2?(ahead?(chance>=.45?920:20):-1000):(ahead?.65:-1.65)*(S.alert===3?2.2:1)*importance;
    const failAlert=!star(i)||S.alert>=5?0:(ahead?-1.1:1.45)*(S.alert===2?2.4:1)*importance;
-   return chance*(gain+winAlert)+(1-chance)*((k.safe?0:-attN*.7)+failAlert-loss)-2.45*front
+   let redFix=0;
+   if(redHard){
+    if(chance<.55)redFix-=(.55-chance)*(k.safe?4:9);
+    if(star(i)&&!ahead&&S.alert<=3)redFix-=chance*(S.alert<=2?40:3);
+   }
+   return chance*(gain+winAlert)+(1-chance)*((k.safe?0:-attN*.7)+failAlert-loss)-2.45*front+redFix
   },-20);
   return k.safe?Math.max(0,ev):ev
  }
