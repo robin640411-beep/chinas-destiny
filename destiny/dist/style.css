@@ -1123,3 +1123,4 @@ dialog[open].tuDialog{display:flex;flex-direction:column}
  .residents{scrollbar-width:none}
 }
 .guideCaption small{display:block;color:#adddd2;font-size:13px;line-height:1.55}
+.onGuide .movement.guidePoint:after{display:none}
