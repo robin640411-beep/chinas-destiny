@@ -24,7 +24,7 @@ const sheet=document.createElement('style');
 sheet.textContent=%s.replace(/url[(](assets[/][^)]+)[)]/g,(_,path)=>'url('+asset(path)+')');
 document.head.append(sheet);
 """%(json.dumps(assets,separators=(',',':')),json.dumps(css,ensure_ascii=False))
-html=re.sub(r'<link rel="stylesheet" href="style\.css(?:\?[^"]*)?">','<script>'+init+'</script>',html)
+html=re.sub(r'<link rel="stylesheet" href="style\.css(?:\?[^"]*)?">',lambda m:'<script>'+init+'</script>',html)
 def inline(m):
  code=(src/m[1]).read_text()
  if m[1]=='ui.js':

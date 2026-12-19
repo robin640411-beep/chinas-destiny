@@ -64,7 +64,21 @@ function hideFor(p){
 function phaseName(){return S.winner?'終局':now()?.type==='draft'?'選定戰場':S.ar<0?'開局部署':S.ar===0?'頭條新聞':'行動輪 '+S.ar+' ／ '+Math.max(maxAR(),S.ar)}
 function header(){
  const side=p=>btn('status',badge(p)+'<span><strong>'+title[p]+(watching()||S.ai?.side===p?'<em class="cpuMark">AI</em>':'')+'</strong><small>戰功 '+S.merit[p]+'　動員 '+S.mob[p]+'</small></span>','country '+p);
- $('#header').innerHTML='<div class="logo"><strong>中國之命運</strong><span>1927 <em></em> 1949</span></div><div class="score">'+side(B)+btn('status','<div>天命國運 <b>'+(S.vp?color[leader()]+' +'+Math.abs(S.vp):'0')+'</b></div><div class="bar"><i style="left:'+Math.max(0,Math.min(100,50+2.5*S.vp))+'%"></i></div>','scale')+side(R)+'</div><nav>'+btn('rules',icon('book')+'<span>規則</span>','navitem','遊戲規則')+btn('log',icon('log')+'<span>紀錄</span>','navitem','對局紀錄')+ib('settings','menu','遊戲選單')+'</nav>'
+ $('#header').innerHTML='<div class="logo"><strong>中國之命運</strong><span>1927 <em></em> 1949</span></div><div class="score">'+side(B)+btn('status','<div>天命國運 <b>'+(S.vp?color[leader()]+' +'+Math.abs(S.vp):'0')+'</b></div><div class="bar"><i style="left:'+Math.max(0,Math.min(100,50+2.5*S.vp))+'%"></i></div>','scale')+side(R)+'</div><nav>'+btn('rules',icon('book')+'<span>規則</span>','navitem','遊戲規則')+btn('log',icon('log')+'<span>紀錄</span>','navitem','對局紀錄')+ib('settings','menu','遊戲選單')+'</nav>'+tableStatus()
+}
+function tableStatus(){
+ const rail=mobText.map((_,i)=>'<i class="'+(S.mob.R===i?'redHere ':'')+(S.mob.B===i?'blueHere':'')+'">'+i+'</i>').join('');
+ const track=btn('mobility','<b>政經動員</b><span class="positions">紅 '+S.mob.R+'<br>藍 '+S.mob.B+'</span><span class="rail">'+rail+'</span>','movement','政經動員軌，紅方第 '+S.mob.R+' 格，藍方第 '+S.mob.B+' 格，查看門檻與獎勵');
+ const cards=S.active.map(id=>btn('see:'+id,printed(id)+'<span>'+cardName(id)+'</span>','resident',cardName(id))).join('');
+ return '<section class="tableStatus">'+track+btn('residents','駐場牌 · '+S.active.length,'residentCount','查看全部駐場牌')+'<div class="residents">'+(cards||'尚無駐場牌')+'</div></section>'
+}
+function movementDetails(){
+ const rows=mobil.slice(1).map(([ops,d],j)=>{
+  const n=j+1,at=[R,B].filter(p=>S.mob[p]===n).map(p=>color[p]).join('');
+  const privilege=n%2?'':Math.min(S.mob.R,S.mob.B)>=n?'（已抵銷）':Math.max(S.mob.R,S.mob.B)>=n?'（'+(S.mob.R>S.mob.B?'紅':'藍')+'方生效）':'';
+  return '<tr><td>'+n+' '+at+'</td><td>'+ops+'</td><td>≥ '+d+'</td><td>'+mobText[n]+privilege+'</td></tr>'
+ }).join('');
+ popup('<h2>政經動員軌</h2><p>紅方 '+S.mob.R+' 格　藍方 '+S.mob.B+' 格</p><table><tr><th>格</th><th>OP</th><th>d10</th><th>獎勵與特權</th></tr>'+rows+'</table><p>從第 0 格出發。投入足夠 OP 並擲達門檻，前進一格。對方追到同一偶數格時，該格特權抵銷。</p>','wideModal')
 }
 function compass(){
  return '<svg class="compass" viewBox="-50 -56 100 108" fill="none" stroke="currentColor"><circle r="33"/><circle r="29"/><circle r="25" stroke-dasharray="1 3"/>'+range(0,7).map(i=>'<g transform="rotate('+i*45+') scale('+(i%2?.58:1)+')"><path d="M0 -42L-7 0H7Z" fill="#f5e7c5"/><path d="M0 -42V0H7Z" fill="currentColor"/></g>').join('')+'<circle r="5" fill="#eddaaa"/><text y="-46" text-anchor="middle" fill="currentColor" font-size="11">N</text></svg>'
@@ -313,6 +327,8 @@ function act(action){
  case 'report':showReport();return;
  case 'retry':pausedAI=false;render();return;
  case 'card':card(v);return;
+ case 'mobility':movementDetails();return;
+ case 'residents':popup('<h2>駐場牌 · '+S.active.length+'</h2>'+cardList(S.active,'尚無駐場牌'),'wideModal');return;
  case 'see':card(v,false);return;
 
  case 'play':if(t&&legalHand(t).includes(v))change(()=>{play(p,v,w,k==='first');run()});return;

@@ -24,7 +24,7 @@ const TableGuide=(()=>{
    for(const [i,stack] of Object.entries({40:'R2',41:'B1',...units})){
     for(const v of stack.split(' '))S.board[i].push({c:v[0],n:+v[1],uid:++S.uid})
    }
-   S.log=[];S.q=[turn(p),msg(p,'本段結算','本次行動已結算。可從上方重播或切換示範。')];
+   S.log=[];S.q=[turn(p),msg(p,'本段結算','本次行動已結算。可從上方重來或切換示範。')];
    extra.init?.();
    if(extra.seed!==undefined)S.match.rng=extra.seed;
    note('教學局面 · '+chapters[index].title+'。本段使用固定配置，僅列出演練相關手牌。')
@@ -67,7 +67,9 @@ const TableGuide=(()=>{
   ack('按繼續。紅方事件在南昌加 2，藍方事件接著分配 3 點。'),
   at(37,'藍方在武漢增加 1 點。這是頭條事件指定的地點。'),
   at(37,'第二點也放在武漢。事件允許集中分配。'),
-  at(37,'最後一點放武漢。若南京和武漢仍由藍方控制，再得 1 VP。'));
+  at(37,'最後一點放武漢。若南京和武漢仍由藍方控制，再得 1 VP。'),
+  cue('see:E17','看地圖上方的駐場牌。點《中華蘇維埃共和國》，查看事件執行後為何仍要保留這張牌。'),
+  cue('close','南昌已增加 2 點紅方影響力。這張牌留在駐場區，直到其他事件使它離場。關閉牌面回到地圖。'));
  chapter('放置影響力',[28,26],position(R,'E18 E21',{28:'R2',26:'B4'}),'南京從藍方控制變成雙方各一顆，無人控制。紅 2 的點數較低，仍能阻止藍方控制。',
   card('E18','place','選「放置影響力」，只用這張牌的 3 OP，不啟動駐場事件。','從皖南向相鄰的南京擴展。點紅方手牌《古田會議》。'),
   at(26,'南京由藍方控制，第一點花 2 OP。看看放入紅 1 之後的控制顏色。'),
@@ -104,7 +106,9 @@ const TableGuide=(()=>{
   confront('E22'));
  chapter('政經動員與壓制',[19],position(R,'E06 E18',{19:'R3',26:'B4',37:'B2'},{seed:57,init(){S.mob.R=1}}),'擲出 7 達標，先到第 2 格，本回合可再嘗試一次。對手追到本格就抵銷特權。',
   card('E06','mobil','選「政經動員」。有效 2 OP 已達門檻，這次可壓制藍方事件。','紅方再用藍色《寧漢合流》。這次不讓對手執行事件。'),
-  ack('第 2 格要擲出至少 3。查看結果，動員成功或失敗都會消耗一次機會。'));
+  ack('第 2 格要擲出至少 3。查看結果，動員成功或失敗都會消耗一次機會。'),
+  cue('mobility','看紅色標記停在第 2 格，藍方還在起點。點政經動員軌，查看紅方取得的特權。'),
+  cue('close','紅方先到第 2 格，每回合可嘗試動員兩次。藍方也到第 2 格時，這項特權就會消失。關閉表格回到地圖。'));
  const lastEast=()=>{S.alert=4;S.pastLayouts=[20,23,27].map(i=>({p:B,i,on:false,turn:4}))};
  chapter('停火時移除最後一星',[26],position(R,'E35',{26:'B6 B1 R1',28:'R1'},{init:lastEast}),'華東失去最後的實體戰場，雙方只計在場。停火與控制不變，這一步沒有直接得分。',
   card('E35','revoke','選「移除戰場」。只需 2 OP。停火禁止主動交戰，仍能改變戰場。'),
@@ -199,7 +203,7 @@ const TableGuide=(()=>{
   card('E35','place','用最後一張牌的 2 OP 強化延安。'),at(19,'將紅 1 增至紅 2。'),at(19,'繼續增加至紅 3。'),finish());
  chapter('國運達 20 的即時勝利',[19],position(R,'E06',{19:'R1'},{seed:57,init(){S.vp=18}}),'紅方率先到動員第 1 格得 2 VP，國運從 18 到 20，立即獲勝，不再輪到藍方。',
   card('E06','mobil','選動員壓制對手事件。固定擲出 7，第一格需要 5，首達可得 2 VP。'));
- let original=null,index=0,n=0,playing=true,timer,rate=1,point=null,failed=false,press;
+ let original=null,index=0,n=0,point=null,failed=false,feedback="";
  const bar=document.createElement('section');
  bar.id='guideBar';bar.setAttribute('aria-label','實戰教學控制列');
  const app=$('#app');
@@ -213,21 +217,24 @@ const TableGuide=(()=>{
   clearTimeout(botTimer);close();$('#curtain').hidden=true;document.body.classList.remove('bigMap');
   document.body.classList.add('onGuide');
   live=true;quick=true;inspect=false;sorted=false;pausedAI=true;aiFocus=0;app.inert=false;lobby.hidden=true;
-  playing=true;failed=false;rate=1;load(initial)
+  load(initial)
  }
- function load(i){
-  clearTimeout(timer);close();n=0;index=i;failed=false;back=[];
+ function load(i,step=0){
+  feedback="";
+  close();n=0;index=i;failed=false;back=[];
   fresh(19271949);
   chapters[i].position();
   // Keep scenario hand cards out of the draw pile when demonstrating period changes.
   const inHands=[...S.hand.R,...S.hand.B];
   S.deck=S.deck.filter(id=>!inHands.includes(id));
-  viewer=current();resetView(true);render();present()
+  viewer=current();resetView(true);render();present();
+  // Replay the seeded chapter through its real controls to restore the previous step.
+  while(n<step&&point&&!failed)proceed()
  }
  function exit(){
   if(!original)return;
-  clearTimeout(timer);clearTimeout(flashTimer);$('#toast').classList.remove('shown');
-  const old=original;original=null;playing=false;unmark();bar.remove();close();
+  clearTimeout(flashTimer);$('#toast').classList.remove('shown');
+  const old=original;original=null;unmark();bar.remove();close();
   document.body.classList.remove('onGuide');document.body.style.removeProperty('--guideH');
   document.body.classList.toggle('bigMap',old.big);
   ({S,live,viewer,back,quick,inspect,sorted,pausedAI,aiFocus,atlasZoom,cameraX,cameraY,firstLayout,focusZone}=old);
@@ -241,7 +248,6 @@ const TableGuide=(()=>{
   lobby.scrollTop=old.lobbyScroll;window.scrollTo(0,old.scroll)
  }
  function unmark(){
-  press?.cancel();press=null;
   point?.classList.remove('guidePoint');
   point?.removeAttribute('aria-current');point=null
  }
@@ -266,6 +272,9 @@ const TableGuide=(()=>{
    if(ids.length===1){atlasZoom=Math.max(atlasZoom,Math.min(4.8,atlas.clientWidth<600?3.35:1.8));resize()}
   }
   if(point.classList.contains('node')){
+   while($('#map').classList.contains('compact')&&atlasZoom<5){
+    atlasZoom=Math.min(5,atlasZoom*1.2);resize()
+   }
    const r=point.getBoundingClientRect(),a=atlas.getBoundingClientRect();
    if(r.left<a.left||r.right>a.right||r.top<a.top||r.bottom>a.bottom){
     cameraX+=((r.left+r.right)-(a.left+a.right))/2/sx;
@@ -274,18 +283,18 @@ const TableGuide=(()=>{
   }else point.scrollIntoView({behavior:'instant',block:'nearest',inline:'center'})
  }
  function present(){
-  clearTimeout(timer);unmark();
+  unmark();
   const c=chapters[index],cue=c.steps[n],end=!cue;
   if(!end)point=find(cue.action);
-  if(!end&&!point){failed=true;playing=false;console.error('Guide cue unavailable',index,n,cue.action,now()?.type)}
-  if(end&&index===chapters.length-1)playing=false;
-  const caption=failed?'此步驟無法繼續，請重播本段或切換章節。':end?c.result:cue.text;
+  if(!end&&!point){failed=true;console.error('Guide cue unavailable',index,n,cue.action,now()?.type)}
+  const caption=failed?'此步驟無法繼續，請重來本段或切換章節。':end?c.result:cue.text;
   const key=(a,t,cls='')=>'<button data-guide="'+a+'" class="'+cls+'">'+t+'</button>';
   bar.innerHTML='<div class="guideTop"><b>'+icon('book')+' 實戰教學</b><select aria-label="選擇示範章節">'+chapterNames+'</select>'+
    '<span>'+(end?'本段完成':(n+1)+' / '+c.steps.length)+'</span>'+
-   '<div class="guideTools">'+key('pause',playing?'暫停接手':'自動示範')+key('rate',rate+'×')+key('again','重播')+key('next',failed?'重試':end?(index===chapters.length-1?'完成':'下一段'):'示範一步','guidePrimary')+key('exit','退出')+'</div></div>'+
-   '<div class="guideCaption" role="status"><strong>'+(end?'結算':playing?'示範中':'跟著做')+'</strong>'+caption+'</div><i class="guideProgress" style="width:'+100*Math.min(n,c.steps.length)/c.steps.length+'%"></i>';
+   '<div class="guideTools">'+key('again','重來')+key('prev','上一步')+key('next',failed?'重試':end?(index===chapters.length-1?'完成':'下一段'):'下一步','guidePrimary')+key('exit','退出')+'</div></div>'+
+   '<div class="guideCaption" role="status"><strong>'+(end?'結算':'這一步')+'</strong>'+caption+(feedback?'<small>剛才　'+feedback+'</small>':n===0?'<small>按「下一步」示範，或直接點選亮框。</small>':'')+'</div><i class="guideProgress" style="width:'+100*Math.min(n,c.steps.length)/c.steps.length+'%"></i>';
   bar.querySelector('select').value=index;
+  bar.querySelector('[data-guide="prev"]').disabled=n===0;
   (D.open?D:document.body).append(bar);
   setHeight();
   if(point){
@@ -294,15 +303,9 @@ const TableGuide=(()=>{
   }else if(!failed){
    const orders=$('.orders');if(orders)orders.scrollTop=0
   }
-  schedule()
  }
- function schedule(){
-  clearTimeout(timer);press?.cancel();if(!playing||!original||failed||document.hidden)return;
-  const ms=(point?Math.max(2750,chapters[index].steps[n].text.length*104):5600)/rate;
-  if(point&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-   press=point.animate([{filter:'brightness(1)'},{filter:'brightness(1.55)'},{filter:'brightness(1)'}],{delay:ms-360,duration:350})
-  }
-  timer=setTimeout(proceed,ms)
+ function progress(){
+  return {紅方動員:S.mob.R,藍方動員:S.mob.B,警戒:S.alert,'國運（紅正藍負）':S.vp,戰場數:[0,1,2,3].reduce((sum,z)=>sum+fieldCount(z),0)}
  }
  function proceed(){
   if(!original)return;
@@ -311,18 +314,24 @@ const TableGuide=(()=>{
   const a=point.dataset.act;
   unmark();
   // Route through the same command dispatcher used by human clicks, including all confirmations.
-  try{act(a);n++;present()}catch(e){console.error(e);failed=true;playing=false;present()}
+  try{
+   const before=progress(),active=S.active.slice();
+   act(a);n++;
+   const after=progress(),changes=[];
+   for(const id of S.active)if(!active.includes(id))changes.push('《'+cardName(id)+'》駐場');
+   for(const id of active)if(!S.active.includes(id))changes.push('《'+cardName(id)+'》離場');
+   for(const key in before)if(before[key]!==after[key])changes.push(key+' '+before[key]+' → '+after[key]);
+   feedback=changes.join('，');
+   present()
+  }catch(e){console.error(e);failed=true;present()}
  }
  bar.addEventListener('change',e=>{if(e.target.matches('select'))load(+e.target.value)});
- bar.addEventListener('pointerdown',e=>{if(e.target.matches('select'))clearTimeout(timer)});
- bar.addEventListener('focusout',e=>{if(e.target.matches('select'))schedule()});
  bar.addEventListener('click',e=>{
   const button=e.target.closest('button');if(!button)return;
   switch(button.dataset.guide){
-   case 'pause':playing=!playing;present();break;
-   case 'rate':rate=rate===1?2:rate===2?0.5:1;present();break;
+   case 'prev':if(n)load(index,n-1);break;
    case 'again':load(index);break;
-   case 'next':playing=false;proceed();break;
+   case 'next':proceed();break;
    case 'exit':exit();break
   }
  });
@@ -330,20 +339,18 @@ const TableGuide=(()=>{
   if(!original||bar.contains(e.target))return;
   const el=e.target.closest('[data-act]');
   e.stopImmediatePropagation();
-  if(el&&el===point){e.preventDefault();playing=false;proceed()}
+  if(el&&el===point){e.preventDefault();proceed()}
   else if(el||e.target===D){
-   e.preventDefault();playing=false;present();
+   e.preventDefault();present();
    bar.querySelector('strong').textContent='請點亮框'
   }
  },true);
  document.addEventListener('keydown',e=>{
   if(!original||e.target.matches('select'))return;
   if(e.key==='Escape'){e.preventDefault();exit()}
-  if(e.key===' '&&!e.target.closest('button')){e.preventDefault();playing=!playing;present()}
  },true);
  D.addEventListener('cancel',e=>{if(original){e.preventDefault();exit()}});
  window.addEventListener('resize',()=>{if(original){setHeight();reveal()}});
- document.addEventListener('visibilitychange',schedule);
  return {start,get active(){return !!original}}
 })();
 

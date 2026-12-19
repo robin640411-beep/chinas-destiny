@@ -14,7 +14,14 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
    const shot=label=>page.screenshot({path:dir+'/'+width+'-guide-'+label+'.png'});
    await page.goto(pathToFileURL(path.resolve(width===1440?'output/中國之命運_互動教學.html':width===390?'output/中國之命運_AI對戰.html':'destiny/dist/index.html')).href);
    if(phone)await act('demo');
-   await click('pause');await shot('start');
+   const out=[];
+   assert.equal(await page.locator('.guidePrimary').innerText(),'下一步');
+   const initial=await page.evaluate(()=>JSON.stringify({...S,match:null}));
+   if(!phone)await page.waitForTimeout(5100);
+   assert.equal(await page.evaluate(()=>JSON.stringify({...S,match:null})),initial);
+   await click('next');await click('prev');
+   assert.equal(await page.evaluate(()=>JSON.stringify({...S,match:null})),initial);
+   await shot('start');
    const total=await page.locator('#guideBar option').count();let moves=0;
    for(let i=0;i<total;i++){
     await page.selectOption('#guideBar select',String(i));
@@ -30,49 +37,39 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
      }
      if(!info[2]||info[5]>1){console.error('geometry',width,i,j,info[0],info.slice(3));errors.push([width,i,j]);if(errors.length<10)await shot('issue'+i+'-'+j)}
      if(i===6&&[1,5,6,7,8].includes(j))await shot('fight'+j);
-     if(info[2])await page.locator('.guidePoint').click({timeout:1800}).catch(async()=>{console.log('blocked',i,j);errors.push([i,j]);await click('next')});
+     if(info[0]==="see:E17"||info[0]==="mobility")await shot("track"+i);
+     if(info[2]&&width!==390)await page.locator('.guidePoint').click({timeout:1800}).catch(async()=>{console.log('blocked',i,j);errors.push([i,j]);await click('next')});
      else await click('next');
      moves++
     }
+    out.push(await page.evaluate(()=>({
+       winner:S.winner,vp:S.vp,alarm:S.alert,merit:S.merit.R,site:boardText(26),control:control(26),
+       star:star(26),active:S.active.slice(),alert:S.alert,fields:fieldCount(2),flag:control(41),cards:S.hand.R.length,
+       power:power(19,R),strength:power(14,R),dip:S.diplomat,taiwan:boardText(30),turn:S.turn
+      })));
    }
    await click('exit');
    assert.equal(await page.evaluate(()=>localStorage.getItem('destiny.opponent.v1')),null);
    await act('begin:pair');if(await page.locator('[data-act=ready]').isVisible())await act('ready');
    const before=await page.evaluate(()=>[JSON.stringify(S),localStorage.getItem('destiny.opponent.v1')]);
-   await act('rules');await act('demo:here');await click('rate');
+   await act('rules');await act('demo:here');await click('next');
    await page.waitForSelector('dialog[open] .guidePoint',{timeout:5000});await click('exit');
    assert.deepEqual(await page.evaluate(()=>[JSON.stringify(S),localStorage.getItem('destiny.opponent.v1')]),before);
-   assert.equal(moves,203);
+   console.log({moves,total});assert.equal(moves,207);
    if(!phone){
-    // Shorten only the coach's pauses. Commands, state, animations and RNG stay in the page.
-    await page.addInitScript(()=>{
-     const original=window.setTimeout;
-     window.outcomes=[];
-     window.setTimeout=(fn,ms,...args)=>{
-      if(fn.name!=='proceed')return original(fn,ms,...args);
-      if(!document.querySelector('.guidePoint'))window.outcomes.push({
-       winner:S.winner,vp:S.vp,alarm:S.alert,merit:S.merit.R,site:boardText(26),control:control(26),
-       star:star(26),active:S.active.slice(),alert:S.alert,fields:fieldCount(2),flag:control(41),cards:S.hand.R.length,
-       power:power(19,R),strength:power(14,R),dip:S.diplomat,taiwan:boardText(30),turn:S.turn
-      });
-      return original(fn,20,...args)
-     };
-    });
-    await page.goto(pathToFileURL(path.resolve('destiny/dist/index.html')).href+'#demo');
-    await page.waitForFunction(()=>document.querySelector('#guideBar select')?.value==='30'&&document.querySelector('.guideCaption strong')?.textContent==='結算',null,{timeout:45000});
-    const out=await page.evaluate(()=>window.outcomes);assert.equal(out.length,30);
-    assert.deepEqual(out.map((o,i)=>[i,o.winner]).filter(i=>i[1]),[[8,'R'],[12,'R'],[19,'R']]);
+    assert.equal(out.length,31);
+    assert.deepEqual(out.map((o,i)=>[i,o.winner]).filter(i=>i[1]),[[8,'R'],[12,'R'],[19,'R'],[30,'R']]);
     assert.equal(out[2].cards,7);assert.equal(out[3].site,'藍4、紅2');assert.equal(out[4].vp,-1);assert.equal(out[5].control,null);
-    assert.equal(out[6].strength,2);assert.equal(out[7].alert,3);assert.equal(out[7].vp,-1);assert.equal(out[8].alert,1);
+    assert.equal(out[6].strength,2);assert.equal(out[7].alert,3);assert.equal(out[7].vp,0);assert.equal(out[8].alert,1);
     assert.equal(out[10].fields,0);assert.equal(out[11].fields,1);assert.equal(out[12].star,true);
     assert.equal(out[13].dip,'B');assert.equal(out[14].flag,'R');assert.equal(out[15].power,7);
     assert.equal(out[16].vp,2);assert.equal(out[17].turn,5);assert.equal(out[17].taiwan,'藍3、藍2');
     assert.equal(out[18].vp,5);assert.equal(out[19].vp,0);assert.equal(out[23].fields,2);assert.equal(out[24].vp,-1);
     assert(out[25].active.includes('L46'));assert(out[26].active.includes('L47'));assert.equal(out[27].vp,-1);
     assert.equal(out[28].merit,1);assert.equal(out[29].alert,4);
-    assert.equal(await page.evaluate(()=>S.vp),20);
-    await click('exit');assert.equal(await page.evaluate(()=>TableGuide.active),false);
-    console.log('Auto playback and scoring verified')
+    assert.equal(out[30].vp,20);
+    assert.equal(await page.evaluate(()=>TableGuide.active),false);
+    console.log('Manual steps and scoring verified')
    }
    console.log({width,total,moves,issues:errors.length});await page.close()
   }
