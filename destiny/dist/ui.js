@@ -64,13 +64,15 @@ function hideFor(p){
 function phaseName(){return S.winner?'終局':now()?.type==='draft'?'選定戰場':S.ar<0?'開局部署':S.ar===0?'頭條新聞':'行動輪 '+S.ar+' ／ '+Math.max(maxAR(),S.ar)}
 function header(){
  const side=p=>btn('status',badge(p)+'<span><strong>'+title[p]+(watching()||S.ai?.side===p?'<em class="cpuMark">AI</em>':'')+'</strong><small>戰功 '+S.merit[p]+'　動員 '+S.mob[p]+'</small></span>','country '+p);
- $('#header').innerHTML='<div class="logo"><strong>中國之命運</strong><span>1927 <em></em> 1949</span></div><div class="score">'+side(B)+btn('status','<div>天命國運 <b>'+(S.vp?color[leader()]+' +'+Math.abs(S.vp):'0')+'</b></div><div class="bar"><i style="left:'+Math.max(0,Math.min(100,50+2.5*S.vp))+'%"></i></div>','scale')+side(R)+'</div><nav>'+btn('rules',icon('book')+'<span>規則</span>','navitem','遊戲規則')+btn('log',icon('log')+'<span>紀錄</span>','navitem','對局紀錄')+ib('settings','menu','遊戲選單')+'</nav>'+tableStatus()
+ $('#header').innerHTML='<div class="logo"><strong>中國之命運</strong><span>1927 <em></em> 1949</span></div><div class="score">'+side(B)+'<div class="scoreTracks">'+btn('status','<div>天命國運 <b>'+(S.vp?color[leader()]+' +'+Math.abs(S.vp):'0')+'</b></div><div class="bar"><i style="left:'+Math.max(0,Math.min(100,50+2.5*S.vp))+'%"></i></div>','scale')+movementTrack()+'</div>'+side(R)+'</div><nav>'+btn('rules',icon('book')+'<span>規則</span>','navitem','遊戲規則')+btn('log',icon('log')+'<span>紀錄</span>','navitem','對局紀錄')+ib('settings','menu','遊戲選單')+'</nav>'+tableStatus()
+}
+function movementTrack(){
+ const rail=mobText.map((_,i)=>'<i class="'+(S.mob.R===i?'redHere ':'')+(S.mob.B===i?'blueHere':'')+'">'+i+'</i>').join('');
+ return btn('mobility','<b>政經動員</b><span class="positions">紅 '+S.mob.R+'<br>藍 '+S.mob.B+'</span><span class="rail">'+rail+'</span>','movement','政經動員軌，紅方第 '+S.mob.R+' 格，藍方第 '+S.mob.B+' 格，查看門檻與獎勵');
 }
 function tableStatus(){
- const rail=mobText.map((_,i)=>'<i class="'+(S.mob.R===i?'redHere ':'')+(S.mob.B===i?'blueHere':'')+'">'+i+'</i>').join('');
- const track=btn('mobility','<b>政經動員</b><span class="positions">紅 '+S.mob.R+'<br>藍 '+S.mob.B+'</span><span class="rail">'+rail+'</span>','movement','政經動員軌，紅方第 '+S.mob.R+' 格，藍方第 '+S.mob.B+' 格，查看門檻與獎勵');
  const cards=S.active.map(id=>btn('see:'+id,printed(id)+'<span>'+cardName(id)+'</span>','resident',cardName(id))).join('');
- return '<section class="tableStatus">'+track+btn('residents','駐場牌 · '+S.active.length,'residentCount','查看全部駐場牌')+'<div class="residents">'+(cards||'尚無駐場牌')+'</div></section>'
+ return '<section class="tableStatus">'+btn('residents','駐場牌 · '+S.active.length,'residentCount','查看全部駐場牌')+'<div class="residents">'+(cards||'尚無駐場牌')+'</div></section>'
 }
 function movementDetails(){
  const rows=mobil.slice(1).map(([ops,d],j)=>{
