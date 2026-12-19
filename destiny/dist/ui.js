@@ -62,6 +62,10 @@ function hideFor(p){
  el.innerHTML='<div class="pass">'+printed('00','backCard')+badge(p)+'<div class="kicker">第 '+S.turn+' 回合　 · 　'+phaseName()+'</div><h1>請交給'+faction(p)+'玩家</h1><p>確認對方已移開視線，再查看手牌。</p>'+btn('ready','我是'+faction(p)+'，繼續遊戲','primary')+'</div>'
 }
 function phaseName(){return S.winner?'終局':now()?.type==='draft'?'選定戰場':S.ar<0?'開局部署':S.ar===0?'頭條新聞':'行動輪 '+S.ar+' ／ '+Math.max(maxAR(),S.ar)}
+function bookNote(page){
+ if(+page===1)return '新局採正式規則 120 張＋8 張擴充，共 128 張。第 3、4 回合依第 5、6、8 頁禁止國共互相政變，含外交格。';
+ return [2,4].includes(+page)?'本頁採正式規則 120 張＋8 張擴充，共 128 張。前期 38、中期 41、後期 48 張，另有 C00。':'';
+}
 function header(){
  const side=p=>btn('status',badge(p)+'<span><strong>'+title[p]+(watching()||S.ai?.side===p?'<em class="cpuMark">AI</em>':'')+'</strong><small>戰功 '+S.merit[p]+'　動員 '+S.mob[p]+'</small></span>','country '+p);
  $('#header').innerHTML='<div class="logo"><strong>中國之命運</strong><span>1927 <em></em> 1949</span></div><div class="score">'+side(B)+'<div class="scoreTracks">'+btn('status','<div>天命國運 <b>'+(S.vp?color[leader()]+' +'+Math.abs(S.vp):'0')+'</b></div><div class="bar"><i style="left:'+Math.max(0,Math.min(100,50+2.5*S.vp))+'%"></i></div>','scale')+movementTrack()+'</div>'+side(R)+'</div><nav>'+btn('rules',icon('book')+'<span>規則</span>','navitem','遊戲規則')+btn('log',icon('log')+'<span>紀錄</span>','navitem','對局紀錄')+ib('settings','menu','遊戲選單')+'</nav>'+tableStatus()
@@ -177,9 +181,9 @@ function panel(){
   if(t.rolls)h+='<div class="rolls">'+t.rolls.map(([k,x])=>'<i class="ten '+k+'">'+x+'</i>').join('')+'</div>';
   if(t.cards?.length)h+='<div class="reveal">'+t.cards.map(id=>btn('card:'+id,printed(id))).join('')+'</div>';
   if(t.type==='message')h+=(t.battleLog!=null?btn('battleLog:'+t.battleLog,icon('log')+' 查看會戰詳情','sub wide'):'')+btn('accept','繼續','primary wide');
-  else if(t.type==='extra')h+=btn('extra','使用額外行動輪','primary wide')+btn('accept','保留手牌','sub wide');
+  else if(t.type==='extra')h+=(S.hand[p].some(k=>scoring(k)&&!S.round.seen.includes(k))?'<p class="warning">仍有計分牌。若放棄這次合法出牌機會，回合末留牌將判負。</p>':'')+btn('extra','使用額外行動輪','primary wide')+btn('accept','保留手牌','sub wide');
   else if(t.type==='headline'){
-   h+='<p>從手牌暗選一張。雙方亮牌後只結算事件，印製點數高者先行，同點紅方優先。</p>';
+   h+='<p>從手牌暗選一張。雙方亮牌後只結算事件，印製點數高者先行，計分牌最後，同點紅方優先。'+(era()===2?'受降後黃牌只能用點數，不能作頭條。':'')+'</p>';
    if(privilege(p,4)&&S.heads[other(p)])h+=btn('card:'+S.heads[other(p)],'破譯頭條 · '+cardName(S.heads[other(p)]),'sub wide')
   }else if(t.type==='turn'){
    h+='<p>'+(S.round.stuck[p]?'封鎖中，僅可打出計分牌（回合末自動解除）。':S.hand[p].includes(S.force[p])?'本輪須使用指定牌的行動點數。':'點選手牌查看事件與可用行動。'+['前期會戰不能攻打黃骰。','抗戰期間，常規會戰只能攻打黃骰。','日本已投降，黃星事件失效。'][era()])+'</p>';
@@ -244,6 +248,7 @@ function card(id,canUse=true){
  else if(id==='C00'&&!S.ready)h='<p>外交牌下回合才可使用。</p>';
  else if(t?.type==='draft')h='<p>先選定四區戰場，再分配影響力。開局放置不消耗手牌。</p>';
  else if(t?.type==='setup')h='<p>部署時可以先檢視手牌，完成後再選頭條。</p>';
+ else if(t?.type==='headline'&&era()===2&&c.col===Y)h='<p>日本已投降，黃牌僅能在行動輪使用點數。</p>';
  else if(t?.type==='headline'&&['C00','E34'].includes(id))h='<p>此牌不可作為頭條。</p>';
  else if(t?.type==='turn'&&!canUse)h='';
  else if(t?.type==='turn'&&!playable)h='<p>此牌目前無法打出。</p>';
@@ -262,8 +267,8 @@ function status(){
 }
 const cardList=(a,none='尚無卡牌')=>a.length?'<div class="gridCards">'+a.map(id=>btn('see:'+id,printed(id))).join('')+'</div>':'<p>'+none+'</p>';
 function expansionGallery(){
- popup('<div class="eyebrow">戰略佈局版　·　全 128 張</div><h2>新增八張事件牌</h2>'+
- '<p>前期 38 張、中期 41 張、後期 48 張，另有美蘇外交牌。新局自動加入，舊存檔維持原牌組。點選卡面可放大。</p>'+
+ popup('<div class="eyebrow">正式規則 120 張＋8 張擴充　·　共 128 張</div><h2>新增八張事件牌</h2>'+
+ '<p>正式規則前期 36 張、中期 38 張、後期 45 張，另有 C00。擴充依序增加 2、3、3 張，合計前期 38 張、中期 41 張、後期 48 張與 C00。新局自動加入，舊存檔維持原牌組。點選卡面可放大。</p>'+
  '<div class="gridCards expansionCards">'+expansionIds.map(id=>btn('newCard:'+id,printed(id)+'<b>'+id+'　'+CARDS[id].ops+' OP</b><span>'+cardName(id)+'</span>')).join('')+'</div>','wideModal')
 }
 function changelog(){
@@ -279,20 +284,20 @@ function changelog(){
   ['對戰資訊','歷史對局與策略分析','記錄新對局的勝負、逐回合局勢、用牌、戰場變化與會戰。快速模擬可選擇保留每局戰報。舊版僅有的勝場總數仍在快速模擬頁面。'],
   ['規則更新','取消每回合戰場（★）星數增減限制','全面移除舊版「每戰區每回合戰場淨增減最多 ±1 格」條款，實體桌面無須記錄回合初星數，盤面即完整狀態。凡有己方骰的中國地點（且未受 M40 當回合鎖區或 L46 藍方控制護星限制），同一回合內可不限次數執行移除戰場（2 OP）、建立戰場（3 OP）或同區／跨區戰略轉移（4 OP），亦可單回合連撤至零戰場拆解對手全面控制。'],
   ['核心改版','永久戰略佈局與 1927 開局四區戰場輪選','開局保留 13 處固定戰場，先由紅 → 藍 → 紅 → 藍在四個戰區各自選 1 處一般格設為戰場（共 17 ★），選畢再由紅方配 7 點、藍方配 6 點。局中所有戰略佈局變更皆跨回合永久保留，即時連動大局警戒升降、事件目標與戰區計分；無實體戰場的戰區只計在場分並暫停華東全控直勝。'],
-  ['牌庫擴充','新增 8 張「戰略佈局版」正式事件牌（共 128 張）','新增前期 E37《黃金十年・粵漢通車*》、E38《農村包圍城市*》；抗戰中期三張日軍黃牌 M39《日軍進駐上海租界*》、M40《浙贛會戰・毀城拆軌*》、M41《關東軍特別大演習*》；以及決戰後期 L46《重點進攻與清剿*》［駐場］、L47《十大軍事原則*》［駐場］、L48《三人小組與軍調部*》。全套卡面與規則文字已同步移除舊版 ±1 限制描述。'],
+  ['牌庫擴充','新增 8 張「戰略佈局版」擴充事件牌（共 128 張）','新增前期 E37《黃金十年・粵漢通車*》、E38《農村包圍城市*》；抗戰中期三張日軍黃牌 M39《日軍進駐上海租界*》、M40《浙贛會戰・毀城拆軌*》、M41《關東軍特別大演習*》；以及決戰後期 L46《重點進攻與清剿*》［駐場］、L47《十大軍事原則*》［駐場］、L48《三人小組與軍調部*》。全套卡面與規則文字已同步移除舊版 ±1 限制描述。'],
   ['AI 進化','跨回合長程戰略佈局 AI（零隱藏牌訊作弊）','進階與標準 AI 新增六大長程規劃能力：① 依公開棄牌與移出牌動態算牌，自動將影響力轉向未出計分牌與雙重計分戰區；② 第 3、4 回合預判「1945 日本受降」（東北撤黃、關內黃轉藍 1），提前搶駐東北並清理關內日軍；③ 識別山海關、徐州、鄭州等跨區鐵路咽喉與非鐵路根據地；④ 懂得在敵控 ★ 植入 1 點潛伏骰、優先拔除己控 ★ 內的敵方孤骰保星，並能啟動「雙步連撤戰場」瓦解對手華東全控威脅；⑤ 多點放置影響力可推算 6→1 溢位奪控與連搶兩格跨越支配門檻；⑥ 整手牌序支援「先佈局奪支配、下一輪再打計分牌」、「保留動員額度與留毒牌過回合壓制敵方強事件」及警戒 2 和平終局控場。'],
   ['文件與工具','8 頁規則書、單頁速查表與觀戰／模擬器同步','內建 8 頁《戰略佈局版》正式規則書影像、A4 單頁玩家桌面速查表 PDF、AI 對 AI 逐輪觀戰席與背景 Web Worker 高速對戰模擬器均已同步至最新規則。']
  ];
  popup('<div class="eyebrow">目前更新狀態　·　紅方 AI 修正 v5.3</div><h2>更新說明</h2>'+
-  '<div class="updateBanner"><div><strong>戰略佈局版（128 張牌庫 · 藍白同陣營＋中期禁互政變 · AI v5.2）</strong><small>所有新開對局、AI 觀戰與快速模擬均已套用最新三時期會戰／政變規則與 v5.2 AI 引擎；舊存檔匯入時自動維持相容。</small></div></div>'+
+  '<div class="updateBanner"><div><strong>戰略佈局版（正式規則 120 張＋8 張擴充 · AI v5.3）</strong><small>所有新開對局、AI 觀戰與快速模擬均已套用最新三時期會戰／政變規則與 v5.3 AI 引擎；舊存檔匯入時自動維持相容。</small></div></div>'+
   '<div class="updateList">'+items.map(([tag,head,desc])=>'<article class="updateItem"><div class="updateHead"><span class="updateTag">'+tag+'</span><h3>'+head+'</h3></div><p>'+desc+'</p></article>').join('')+'</div>'+
   '<div class="modegrid">'+btn('expansion','查看新增八張卡牌','option')+btn('rules','閱讀遊戲規則','option')+'</div>','wideModal updateModal')
 }
 function rules(){
- popup('<h2>遊戲規則</h2><div class="tuEntry">'+btn('demo','實戰教學','primary')+btn('teach','圖文與練習','sub')+(live&&lobby.hidden?btn('demo:here','教我這一步','sub'):'')+'</div><div class="modegrid">'+btn('expansion','新增八張事件牌','option')+btn('changelog','目前更新說明','option')+'</div><h3>永久戰場佈局</h3><p>新局有 13 個固定戰場。紅、藍、紅、藍各選一處一般格，已選戰區立即鎖定。開局選點不需己骰，不耗牌，不改變控制。四枚選完共 17 格，接著才部署影響力。</p><p>戰略佈局不限次數，各戰區的戰場星數增減亦無每回合限制，每次行動用一張牌。花 3 OP 建立戰場、2 OP 移除戰場，或 4 OP 執行戰略轉移。變更永久生效，直到再次改變。限有己方骰的中國地點，停火區也能佈局。剩餘點數放棄，強制事件照常結算。</p><p>戰略轉移把一處戰場移至一處一般格，兩地都須有己方骰，影響力不動。可以同區或跨區，移出與移入同時生效。</p><p>新狀態立即影響政變、會戰、事件及所有戰區計分，包含後期華東全控勝利。佈局本身不計分，也不解除停火。</p><p>沒有實體戰場的戰區只計在場分，暫停事件星號加分、支配、全面控制與華東直勝。重建戰場後恢復一般計分。</p><p>新局採 128 張牌，含新增八張事件牌。下方規則書、速查表採戰略佈局版，書中張數為擴充前數量。</p><p>紅先藍後。AI 對戰時，你只操作自己一方。AI 會自動處理它的行動和事件，打開視窗可暫停，手牌列可調整速度。兩個 AI 互戰時，每次切換操作者前都會等待你的確認。觀戰席可檢視公開出牌，按下加速也會保留換邊確認。同機雙人則在換手時遮牌。點選地點下令，用地圖上的眼睛切換檢視模式。地圖可拖曳、滾輪或雙指縮放，按百分比可直接選倍率。點地圖的四個計分框，可查看即時計分試算。</p><div class="modegrid">'+btn('page:1','正式規則書 · 8 頁','option')+btn('board','原始版圖','option')+'</div><p><a href="'+assetUrl('assets/aid.pdf')+'" target="_blank">開啟完整玩家速查表 PDF</a></p>'+[
+ popup('<h2>遊戲規則</h2><div class="tuEntry">'+btn('demo','實戰教學','primary')+btn('teach','圖文與練習','sub')+(live&&lobby.hidden?btn('demo:here','教我這一步','sub'):'')+'</div><div class="modegrid">'+btn('expansion','新增八張事件牌','option')+btn('changelog','目前更新說明','option')+'</div><h3>永久戰場佈局</h3><p>新局有 13 個固定戰場。紅、藍、紅、藍各選一處一般格，已選戰區立即鎖定。開局選點不需己骰，不耗牌，不改變控制。四枚選完共 17 格，接著才部署影響力。</p><p>戰略佈局不限次數，各戰區的戰場星數增減亦無每回合限制，每次行動用一張牌。花 3 OP 建立戰場、2 OP 移除戰場，或 4 OP 執行戰略轉移。變更永久生效，直到再次改變。限有己方骰的中國地點，停火區也能佈局。剩餘點數放棄，強制事件照常結算。</p><p>戰略轉移把一處戰場移至一處一般格，兩地都須有己方骰，影響力不動。可以同區或跨區，移出與移入同時生效。</p><p>新狀態立即影響政變、會戰、事件及所有戰區計分，包含後期華東全控勝利。佈局本身不計分，也不解除停火。</p><p>沒有實體戰場的戰區只計在場分，暫停事件星號加分、支配、全面控制與華東直勝。重建戰場後恢復一般計分。</p><p>新局共 128 張牌，採正式規則 120 張＋8 張擴充。第 3、4 回合國共禁止互相政變，包含外交格。會戰與政變對象依第 5、6、8 頁判定。</p><p>紅先藍後。AI 對戰時，你只操作自己一方。AI 會自動處理它的行動和事件，打開視窗可暫停，手牌列可調整速度。兩個 AI 互戰時，每次切換操作者前都會等待你的確認。觀戰席可檢視公開出牌，按下加速也會保留換邊確認。同機雙人則在換手時遮牌。點選地點下令，用地圖上的眼睛切換檢視模式。地圖可拖曳、滾輪或雙指縮放，按百分比可直接選倍率。點地圖的四個計分框，可查看即時計分試算。</p><div class="modegrid">'+btn('page:1','正式規則書 · 8 頁','option')+btn('board','原始版圖','option')+'</div><p><a href="'+assetUrl('assets/aid.pdf')+'" target="_blank">開啟完整玩家速查表 PDF</a></p>'+[
  ['部署與控制','紅方 7 點。非鐵路及南昌可集中，鐵路最多 3 處、各 1 點。藍方 6 點。華東與華中須有藍骰或與之相鄰，華北與東北最多 2 處、各 1 點，避開日軍控制。台灣和外交格不開放部署。每格最多 3 骰，顆數嚴格領先即控制。白骰不控制。己方骰全滿 6 才可增加新骰。'],
- ['七回合與出牌','前、中、後期依序補到 8、9、10 張。每回合先暗選頭條，按印製點數由高至低結算事件，平手紅先。再輪流各出 6、7、8 張。計分牌留到回合末會直接落敗。對手牌使用點數時也會發動對方事件。黃牌選擇由未出牌者決定。卡面優先於通則。'],
- ['五種點數行動','除上述戰略佈局外，還有放置影響力、政變、會戰與動員。一張牌只做一種行動。放置影響力限已有己骰或相鄰地點，敵控每點 2 Ops，解除控制後恢復 1 Ops。政變指定同格兩骰（藍白同陣營，藍方全期不可對白骰政變：前期紅對藍白黃、藍對紅黃；中期共同抗戰禁紅藍互政變，紅對黃白、藍僅對黃；後期已無黃骰，紅對藍白、藍僅對紅），各擲 d10 加骰點，發動方再加 Ops，嚴格勝出才收編。失敗（含平手）撤除發動骰，事件保護則保留。★ 戰場政變成功使警戒 −1，失敗（含平手）使警戒 ＋1。動員依格數檢定，可壓制對方事件，黃牌除外。'],
+ ['七回合與出牌','前、中、後期依序補到 8、9、10 張。每回合先暗選頭條，按印製點數由高至低結算事件，計分牌最後，同點紅先。再輪流各出 6、7、8 張。計分牌留到回合末會直接落敗，最後行動輪因事件抽入且再無出牌機會者除外。對手牌使用點數時也會發動對方事件。黃牌選擇由未出牌者決定，受降後只能用點數。卡面優先於通則。'],
+ ['五種點數行動','除上述戰略佈局外，還有放置影響力、政變、會戰與動員。一張牌只做一種行動。放置影響力限已有己骰或相鄰地點，敵控每點 2 Ops，解除控制後恢復 1 Ops。政變指定同格兩骰（藍白同陣營，藍方全期不可對白骰政變：前期紅對藍白黃、藍對紅黃；中期共同抗戰禁紅藍互政變，紅對黃白、藍僅對黃；後期已無黃骰，紅對藍白、藍僅對紅），各擲 d10 加骰點，發動方再加 Ops，嚴格勝出才收編。失敗（含平手）撤除發動骰，事件保護則保留。失敗不送 VP。★ 戰場政變成功使警戒 −1，失敗（含平手）使警戒 ＋1。動員依格數檢定，可壓制對方事件，黃牌除外。'],
  ['會戰與支援','前期禁打黃骰，中期只能打黃骰；藍白同陣營，任何回合藍方皆不可攻打白骰（紅方於前、後期可攻打獨立白骰）。戰場同格自動參戰，每點 Ops 最多增加一處相鄰或鐵路遠援。敵控鎖死支援並切斷鐵路。守方僅有相鄰協防，白骰只協助同格藍方。0 Ops 可同格單挑。雙方各擲 d10（0 就是零）加戰力。三倍收編，兩倍擊潰，未達兩倍各受 1 點傷，雙方皆達 10 則各受 2 點傷。'],
  ['大局警戒與停火',alertRule+'警戒 4、3、2 依序追加華東、華北、東北停火。停火區禁止主動會戰與政變，仍可放置影響力或執行事件。'],
  ['外交與勝利','外交牌由紅方開局另持，轉交後也不占手牌。可用 4 點經營外交格，或以 4 至 6 點行動。額外影響力點數限投射地點。打出後交給對手，下回合翻正。任何時期警戒降至 1 都立即和平終局，國運領先者勝，平手看外交牌。國運達 20 或後期華東計分牌全控立即勝。第七回合末若尚未分出勝負，四區依序計分，外交牌加 1，平手紅勝。'],
@@ -377,10 +382,10 @@ function act(action){
  case 'board':popup('<div class="kicker">四大戰區 · 1927 年固定配置</div><a href="'+assetUrl('assets/board.webp')+'" target="_blank"><img class="manual" alt="原始版圖" src="'+assetUrl('assets/board.webp')+'"></a><p>點擊版圖可在新分頁放大查看。</p>','manualModal');return;
  case 'page':{
   let path=assetUrl('assets/rules/p-'+i+'.jpg');
-  popup('<div class="reader">'+range(1,8).map(n=>btn('page:'+n,n,'sub '+(i===n?'primary':''))).join('')+'</div><a href="'+path+'" target="_blank"><img class="manual" src="'+path+'" alt="正式規則書第 '+i+' 頁，點擊放大"></a>','manualModal');return
+  popup('<div class="reader">'+range(1,8).map(n=>btn('page:'+n,n,'sub '+(i===n?'primary':''))).join('')+'</div>'+(bookNote(i)?'<p>'+bookNote(i)+'</p>':'')+'<a href="'+path+'" target="_blank"><img class="manual" src="'+path+'" alt="正式規則書第 '+i+' 頁，點擊放大"></a>','manualModal');return
  }
  case 'legend':legend();return;
- case 'deck':popup('<h2>牌庫剩餘 '+S.deck.length+' 張</h2><p>'+(S.expansion===8?'戰略佈局版 · 全 128 張':'原版存檔 · 全 120 張')+'</p><h3>駐場事件</h3>'+cardList(S.active)+'<h3>棄牌堆</h3>'+cardList(S.discard.slice().reverse())+'<h3>已移出遊戲</h3>'+cardList(S.out),'wideModal');return;
+ case 'deck':popup('<h2>牌庫剩餘 '+S.deck.length+' 張</h2><p>'+(S.expansion===8?'正式規則 120 張＋8 張擴充，共 128 張':'原版存檔 · 全 120 張')+'</p><h3>駐場事件</h3>'+cardList(S.active)+'<h3>棄牌堆</h3>'+cardList(S.discard.slice().reverse())+'<h3>已移出遊戲</h3>'+cardList(S.out),'wideModal');return;
  case 'catalog':popup('<h2>卡牌圖鑑 · '+Object.keys(CARDS).length+' 張</h2>'+btn('expansion','查看新增八張事件牌','sub wide')+['C','E','M','L'].map((k,i)=>'<details><summary>'+(['美蘇外交牌',...phases][i])+' · '+deck(k).length+' 張</summary>'+cardList(deck(k))+'</details>').join(''),'wideModal');return;
  case 'exposed':if(watching()||viewer!==R||!S.round.open)return;popup('<h2>藍方公開手牌</h2>'+cardList(S.hand.B),'wideModal');return;
  case 'log':showJournal(v||'all');return;

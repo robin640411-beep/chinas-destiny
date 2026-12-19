@@ -64,7 +64,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
     }
     return [q,overflow,a('.tuEnd')?.innerText,localStorage.getItem('destiny.opponent.v1')]
    });
-   assert.equal(count[3],null);assert.equal(count[0],44);assert.match(count[2],/已完成全部課程/);
+   assert.equal(count[3],null);assert.equal(count[0],45);assert.match(count[2],/已完成全部課程/);
    if(count[1].length)errors.push([width,count[1]]);
    await act('close');await shot('lobby');await act('begin:pair');
    if(await page.locator('[data-act=ready]').isVisible())await act('ready');

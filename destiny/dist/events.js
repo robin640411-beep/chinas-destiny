@@ -155,7 +155,15 @@ function cardStep(t){
  case 'cut':r.cuts.push(...t.edges);note('本回合中斷鐵路 '+t.edges.map(e=>e.split('-').map(Number).map(name).join('－')).join('、')+'。');break;
  case 'setAlert':alertBy(n-S.alert);break;
  case 'peace':win(leader(),'劃江而治');break;
- case 'draw':{const size=S.hand[p].length;draw(p);if(S.hand[p].length>size)note(faction(p)+'補抽 1 張手牌。');if(S.ar>=maxAR())r.seen.push(S.hand[p].at(-1));break}
+ case 'draw':{
+  const size=S.hand[p].length;draw(p);
+  if(S.hand[p].length>size){
+   note(faction(p)+'補抽 1 張手牌。');
+   const card=S.hand[p].at(-1);
+   if(S.ar>=maxAR()&&scoring(card))r.seen.push(card)
+  }
+  break
+ }
  case 'force':S.force[q]=id;note(faction(q)+'下輪須使用指定手牌的點數。');break;
  case 'ifSplit':if(sites.includes(i))next(split(p,[i],1,t.maxCount?{maxCount:t.maxCount}:{}));break;
  case 'lost':if(sites.some(j=>control(j)!==B))vp(B,-1);break;

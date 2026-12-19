@@ -174,7 +174,7 @@ function resolve(){
  let results=list.map(p=>faction(p)+'《'+cardName(S.heads[p])+'》').join('、');
  beginReport('頭條揭曉　'+results,null,'頭條新聞');
  S.log.at(-1).revealed=list.map(p=>S.heads[p]);
- note('只執行事件，依印製點數由高至低，同點紅方優先。'+list.map(p=>{let id=S.heads[p];return faction(p)+' '+id+'《'+cardName(id)+'》'+(scoring(id)?'計分牌':CARDS[id].ops+' Ops')}).join(' → '),'order');
+ note('只執行事件，依印製點數由高至低，計分牌最後，同點紅方優先。'+list.map(p=>{let id=S.heads[p];return faction(p)+' '+id+'《'+cardName(id)+'》'+(scoring(id)?'計分牌':CARDS[id].ops+' Ops')}).join(' → '),'order');
  if(S.heads.B==='E13'&&S.heads.R){track('cancel',S.heads.R,R);S.discard.push(S.heads.R);list=[B];results+='。中統破獲地下電台，取消紅方頭條。';note('紅方頭條取消。')}
  next(msg(list[0]||R,'頭條揭曉',results,{cards:order.map(p=>S.heads[p]).filter(Boolean)}),list.map(p=>playEvent(p,S.heads[p],true)),T('beginAR',R))
 }
@@ -216,13 +216,14 @@ function mustEvent(p,id){let c=CARDS[id].col;return c===other(p)||c===Y&&era()<2
 function blockedByTrap(p){return af(p===R?'M19':'M29')}
 function legalHand(t){
  const p=t.p,a=S.hand[p];
- if(t.type==='headline')return a.filter(k=>k!=='E34'&&k!==S.force[p]);
+ if(t.type==='headline')return a.filter(k=>k!=='E34'&&k!==S.force[p]&&!(era()===2&&CARDS[k].col===Y));
  if(t.type!=='turn')return [];
  if(S.round.stuck[p])return a.filter(scoring);
  if(a.includes(S.force[p]))return [S.force[p]];
  return [...a,...(S.diplomat===p&&S.ready&&S.ar!==9?['C00']:[])]
 }
 function play(p,id,mode,first=false){
+ if(now()?.type==='headline'&&CARDS[id].col===Y&&era()===2)throw Error('日本已投降，黃牌只能使用點數');
  if(id==='C00'&&(now()?.type!=='turn'||current()!==p||!legalHand(now()).includes(id)||!legalModes(p,id).includes(mode)))throw Error('外交牌目前不可如此使用');
  if(fieldCost[mode]&&(now()?.type!=='turn'||current()!==p||!legalHand(now()).includes(id)||!legalModes(p,id).includes(mode)))throw Error('不合法的戰略佈局');
  const head=now().type==='headline',n=effective(p,id),pure=S.force[p]===id||S.round.stuck[p],force=mustEvent(p,id)&&!pure;
@@ -264,7 +265,7 @@ function doEvent(t){
  note(faction(actor)+(head?'執行頭條':'結算')+(c.col===Y?'日軍事件':scoring(id)?'計分':'事件')+' '+id+'《'+cardName(id)+'》。'+(c.stay?'持續駐場。':''),'event',{card:id,p:actor});S.fired.push(id);track('fire');
  if(c.stay)S.active.push(id);
  if(id==='L24'||id==='L33')cancel('L46');
- if(scoring(id)){S.out.push(id);let z=Number(id.slice(1))-1;let info=score(z,id==='L03');next(msg(p,cardName(id),info,{cards:[id]}));return}
+ if(scoring(id)){S.out.push(id);let z=Number(id.slice(1))-1;let info=score(z,id==='L03'&&era()===2);next(msg(p,cardName(id),info,{cards:[id]}));return}
  if(af('M31')&&!S.round.m31Paid&&['E05','E12'].includes(id)){S.round.m31Paid=true;vp(actor,-1,'違反抗日民族統一戰線，');if(S.winner)return}
  const before=S.log.length,flow=effects(id,actor,p,head);
  if(!c.stay&&!flow.length&&S.log.length===before)note('本次事件沒有額外效果。');
@@ -280,11 +281,20 @@ function handleTurn(t){
  if(!legalHand(t).length){S.q.shift();next(msg(p,'無牌可出',S.round.stuck[p]?'受封鎖限制且無計分牌可出，本輪略過（回合末解除封鎖）。':'手牌已用盡，本輪略過。'));return true}
  return false
 }
+// 第 7 頁：最後一輪補抽的計分牌，只有此後再無合法出牌機會才豁免。
+function expireScoreExemption(t){
+ if(!S.round.seen.length)return;
+ const p=t.p;
+ if(t.type==='extra'&&blockedByTrap(p)&&S.hand[p].some(id=>!scoring(id)&&effective(p,id)>=2))return;
+ const playable=legalHand(turn(p));
+ S.round.seen=S.round.seen.filter(id=>!playable.includes(id))
+}
 function run(){
  for(let i=0;i<500&&!S.winner;i++){
   checkActive();let t=now();if(!t)throw Error('missing task');
   track('step',t);
-  if(t.type==='turn'){if(handleTurn(t))continue;break}
+  if(t.type==='turn'){if(handleTurn(t))continue;expireScoreExemption(t);break}
+  if(t.type==='extra')expireScoreExemption(t);
   if(t.type==='headline'&&!legalHand(t).length){S.q.shift();continue}
   if(['headline','setup','message','extra'].includes(t.type))break;
   if(interactive.includes(t.type)){

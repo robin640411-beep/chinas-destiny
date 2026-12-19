@@ -124,7 +124,7 @@ const simulation=(()=>{
    choices(p,faction(p)+' AI 難度',levels.map((v,i)=>[i,v]))+
    '<div class="simResult"><b id="simRate'+p+'"></b><span id="simWins'+p+'"></span></div></div>';
   const row=(id,label)=>'<div class="simRow" id="'+id+'"><div>'+label+'<small></small></div><div><b class="red"></b><small class="redWins"></small></div><div><b class="blue"></b><small class="blueWins"></small></div></div>';
-  popup('<h2>快速模擬</h2><p>雙方 AI 先輪選四區戰場，再自動對戰至分出勝負。採 128 張牌，含戰略佈局新增八張事件牌。佈局不限次數，跨回合保留。停止或關閉時只計入完局，原對局進度不變。</p>'+
+  popup('<h2>快速模擬</h2><p>雙方 AI 先輪選四區戰場，再自動對戰至分出勝負。採正式規則 120 張＋8 張擴充，共 128 張。佈局不限次數，跨回合保留。停止或關閉時只計入完局，原對局進度不變。</p>'+
    '<div class="simSeats">'+sides.map(seat).join('')+'</div><div class="simMeter empty"><div id="simBar"></div></div>'+
    '<div class="simLine"><span id="simCount"></span><span role="status" id="simProgress"></span></div>'+
    '<div class="simConfig">'+choices('limit','模擬局數',[[1,'1 局'],[10,'10 局'],[100,'100 局'],[0,'連續']])+
