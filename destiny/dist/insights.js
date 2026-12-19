@@ -317,13 +317,61 @@ const Insights=(()=>{
    await Archive.scan(g=>{if(ids.has(g.id))write([g.id,date(g.end),modes[g.mode],...g.rating.map(rank),g.rules,g.ai,color[g.winner],g.reason,g.turn,g.ar,g.vp,g.behind,g.full?'是':'否',g.seed,g.end-g.start,g.alert,g.error])});
    download(['\ufeff',...lines],format);return
   }
-  const parts=['{"version":1,"games":['];
-  for(let i=0;i<games.length;i++){
-   const g=await Archive.game(games[i].id);
-   const log=g.full?await Archive.journal(g.id):null;
-   parts.push(new Blob([(i?',':'')+JSON.stringify({game:g,log})]))
+  const status=$('#archiveStatus'),buttons=[...D.querySelectorAll('[data-mi="json"]')];
+  if(buttons.some(b=>b.disabled))return;
+  const expected=!selected&&batch&&!Object.values(filters).some(Boolean)?batch.size:games.length;
+  const parts=[],issues=[],seen=new Set();
+  const legend={sites:Object.fromEntries(all.map(i=>[i,name(i)])),zones,cardNames:Object.fromEntries(Object.keys(CARDS).map(id=>[id,cardName(id)])),
+   guide:'game 為原統計，log 為公開戰報。trace 為完整模擬資料。索引由 0 起，區間不含終點。states.board 以地點編號索引，0 留空，每顆為 [編號,陣營,影響力]。control 從地點 1 起。hand 是雙方手牌，外交牌另看 diplomat、ready。國運紅正藍負。',
+   decisions:'before、after 指向 states。selected 指向 candidates。raw 原始行動估值，event 事件估值，adjusted 策略調整後，base 含前瞻，score 為 base 加 noise。支援比較戰力增量。未評分選項為 null。log 與 drawStart、drawEnd 對應戰報及 game.draws。',
+   cards:'每次出牌的 step 指向 decisions。before 是出牌前，after 是下一張出牌前或終局，包含期間的事件及回合結算。頭條先暗選，亮牌後合併結算。',
+   events:'step 指向觸發決策。battle 會戰、coup 政變、layout 戰略佈局、score 戰區計分、vp 國運變動。game.battles 另含結算損失。'};
+  try{
+   buttons.forEach(b=>b.disabled=true);
+   for(const {id} of games){
+    status.textContent='核對中 '+(seen.size+1)+' / '+expected;
+    const game=await Archive.game(id);
+    if(!game||seen.has(id)||game.id!==id)throw Error('對局遺失或重複 '+id);
+    const {log,trace}=game.full?await Archive.report(id):{log:null};
+    const problem=verifyTrace(game,log,trace);
+    if(problem)issues.push({id,problem});
+    parts.push(new Blob([(parts.length?',':'')+JSON.stringify({game,log,trace})]));
+    seen.add(id)
+   }
+   if(seen.size!==expected)throw Error('只讀到 '+seen.size+' / '+expected+' 局，請重新載入');
+   const complete=seen.size-issues.length,validation={expected,complete,issues};
+   status.textContent=complete+' / '+expected+' 局完整'+(issues.length?'，其餘見 JSON 缺項清單':'');
+   const head=JSON.stringify({version:2,validation,legend});
+   download([head.slice(0,-1)+',"games":[',...parts,']}'],format)
+  }catch(e){status.textContent='未匯出，'+e.message}
+  finally{buttons.forEach(b=>b.disabled=false)}
+ }
+ function verifyTrace(g,log,tr){
+  if(g.error||g.partial||!g.winner||g.rounds.length!==g.turn)return '對局未完整結算';
+  if(!log?.length)return '只有摘要，未保留戰報';
+  if(!tr)return '有戰報，無逐步模擬資料';
+  const {states,decisions,cards,events}=tr,last=states.at(-1);
+  if(!decisions.length||last?.winner!==g.winner||last.vp!==g.vp||last.turn!==g.turn||last.alert!==g.alert||last.reason!==g.reason||
+    !log.at(-1)[2].includes(g.reason))return '終局不一致';
+  if(states.some(s=>s.board.length!==42||!s.board.every(Array.isArray)||!sides.every(p=>Array.isArray(s.hand[p]))||s.control.length!==41))return '缺少盤面或手牌';
+  if(g.draws.length<16||!sides.every(p=>JSON.stringify(states[0].hand[p])===JSON.stringify(g.draws.slice(0,16).filter(x=>x[1]===p).map(x=>x[0]))))return '起手牌不符';
+  let state=0,line=decisions[0].log[0],draw=16,plays=0;
+  for(const [i,d] of decisions.entries()){
+   const c=d.candidates[d.selected];
+   if(d.before!==state||!states[d.after]||d.log[0]!==line||d.drawStart!==draw||!c||!d.reason||!d.action||
+    d.candidates.some(o=>o.base!==undefined&&!o.excluded&&(!Number.isFinite(o.score)||o.base+o.noise!==o.score)))return '決策或評分缺漏 #'+i;
+   if(d.action.kind==='play'){
+    const a=cards[plays],p=g.plays[plays++];
+    if(!a||!p||a.step!==i||p[0]!==a.id||p[1]!==a.side||c.id!==a.id||a.before!==state||a.after!==(cards[plays]?.before??states.length-1))return '出牌前後資料不符 #'+i
+   }
+   state=d.after;line=d.log[1];draw=d.drawEnd
   }
-  parts.push(']}');download(parts,format)
+  if(plays!==g.plays.length||plays!==cards.length||line!==log.length||draw!==g.draws.length||state!==states.length-1)return '行動序列不完整';
+  for(const [kind,key] of Object.entries({battle:'battles',coup:'coups',layout:'edits',score:'scores'})){
+   if(events.filter(e=>e.kind===kind).length!==g[key].length)return key+' 次數不符'
+  }
+  if(events.some(e=>!decisions[e.step]))return '事件缺少對應決策';
+  return ''
  }
  async function click(command){
   const [k,v]=command.split(':');

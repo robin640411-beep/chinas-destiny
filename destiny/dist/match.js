@@ -101,6 +101,7 @@ const Match=(()=>{
  }
  function edit(f){
   const m=S.match,{p,i,from,on,event}=f,z=zone(i);
+  audits.get(m)?.event("layout",{...f,zone:z,fields:land.filter(star)});
   m.edits.push([S.turn,p,i,+on,from||0,event||'',fieldCount(z),from?fieldCount(zone(from)):null,S.ar]);
   if(!event){
    const cost=layoutCost(from?'shiftField':on?'establish':'revoke',p);
@@ -109,14 +110,15 @@ const Match=(()=>{
   }
   if(event==='M40'&&fieldCount(z)<=2)mark('M40lock')
  }
+ const audits=new WeakMap();
  const hooks={
   begin,step:noteStep,snapshot,edit,
   draw(p,id){S.match.draws.push([id,p,S.turn])},
-  vp(){const m=S.match;m.low=Math.min(m.low,S.vp);m.high=Math.max(m.high,S.vp)},
+  vp(p,n,why){audits.get(S.match)?.event("vp",{p,n,why,vp:S.vp});const m=S.match;m.low=Math.min(m.low,S.vp);m.high=Math.max(m.high,S.vp)},
   play(p,id,mode,head){const m=S.match;m.mode=mode;m.playId=id;m.plays.push([id,p,head?'head':mode,S.turn,S.ar]);if(!head)m.actions++},
   fire(){if(S.match.pending)S.match.moves.at(-1)[10]=1},
   cancel(id,p){S.match.moves.push([id,p,'event',0,0,0,0,0,p,'head',0,0,S.vp,S.turn,S.ar,mapScore()])},
-  score(z,a,d){S.match.scores.push([z,d,a.R.pts,a.B.pts,S.turn])},
+  score(z,a,d){audits.get(S.match)?.event("score",{zone:z,stats:a,delta:d});S.match.scores.push([z,d,a.R.pts,a.B.pts,S.turn])},
   alert(old,why){
    const m=S.match;
    if(old===S.alert)return;
@@ -131,11 +133,17 @@ const Match=(()=>{
   },
   coup(t,x,y,A,D){
    const m=S.match;
+   const audit=audits.get(m);
+   if(audit){
+    const a=dieAt(t.i,t.a),b=dieAt(t.i,t.b);
+    audit.event('coup',{site:t.i,p:t.p,attacker:a,defender:b,ops:t.ops,roll:[x,y],mod:[A-x-a.n-t.ops,D-y-b.n],total:[A,D],success:A>D,protected:!!t.safe})
+   }
    m.coups.push({i:t.i,p:t.p,x,y,A,D,vp:A>D?0:coupFailureVP,vpTo:A>D?null:other(t.p),before:control(t.i),t:S.turn,a:S.ar,star:star(t.i)});
    m.coup=true;if(m.pending&&m.moves.at(-1)[2]!=='event')m.moves.at(-1)[4]=t.ops
   },
   fight(t,r,res,f){
    const m=S.match,a=r.attack,b=r.defense;
+   audits.get(m)?.event('battle',{...r,i:t.i,p:t.p,res});
    m.fight=[f.att,f.def.map(d=>[t.i,d])].map(list=>list.map(([i,d])=>[i,d.uid,d.c,d.n]));
    m.battles.push({t:S.turn,a:S.ar,i:t.i,p:t.p,att:a.side,def:b.side,before:control(t.i),res,
     power:[a.base,b.base],roll:[a.roll,b.roll],mod:[a.mod,b.mod],total:[a.total,b.total],
@@ -167,5 +175,5 @@ const Match=(()=>{
   // 戰報只保留公開紀錄。
   return {game,log:rare?S.log.map(l=>[l.t,l.a,l.msg]):null}
  }
- return {begin,resume,random,result,hooks,rules,ai}
+ return {begin,resume,random,result,hooks,rules,ai,audits}
 })();

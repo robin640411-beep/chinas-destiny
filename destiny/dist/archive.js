@@ -25,20 +25,25 @@ const Archive=(()=>{
    return 'z'+btoa(s)
   }catch{return raw}
  }
- async function journal(id){
+ async function reportData(id){
   const raw=cache.get(id)?.report??await get('logs',id);
-  if(!raw)return [];
+  if(!raw)return null;
   if(raw[0]!=='z')return JSON.parse(raw);
   const bytes=Uint8Array.from(atob(raw.slice(1)),c=>c.charCodeAt(0));
   return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json()
  }
+ async function report(id){
+  const saved=await reportData(id);
+  return Array.isArray(saved)?{log:saved}:saved||{log:null}
+ }
+ async function journal(id){return (await report(id)).log||[]}
  function stage(data){
   if(!data||processed.has(data.game.id))return writing;
   const {game,log}=data;
   processed.add(game.id);
   if(processed.size>200)processed.delete(processed.values().next().value);
   writing=writing.then(async()=>{
-   const report=await pack(log),id=game.id;
+   const report=await pack(data.trace?{log,trace:data.trace}:log),id=game.id;
    try{
     const t=await tx(['games','logs','pending'],'readwrite'),done=commit(t);
     const check=t.objectStore('games').getKey(id);
@@ -109,6 +114,6 @@ const Archive=(()=>{
   try{if(S?.match)stage(Match.result(null,true,e?.message||'操作異常'))}catch{}
  }
  if(remote){window.addEventListener('online',sync);schedule()}
- return {stage,scan,save,failure,journal,sync,remote,get status(){return status},
+ return {stage,scan,save,failure,journal,report,sync,remote,get status(){return status},
   game:async id=>cache.get(id)?.game??await get('games',id)}
 })();

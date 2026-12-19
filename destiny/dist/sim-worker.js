@@ -4,22 +4,76 @@ function simulateMatch(ratings,settings=null){
  const previous=S,information={};
  try{
   fresh(settings?.seed);
+  const audit=settings?.full?simulationAudit():null;
   for(let steps=0;!S.winner;steps++){
    if(steps>=3000||!now())throw Error('模擬未能結算');
    const side=current(),level=ratings[side];
    S.ai={side,level};
    if(information[side]?.turn===S.turn)S.ai.intel=information[side];
-   applyDecision(decide(now(),level));
+   if(audit)audit.step(side,level);else applyDecision(decide(now(),level));
    information[side]=S.ai.intel
   }
   if(!sides.includes(S.winner))throw Error('勝方不明');
-  return settings?Match.result(ratings,settings.full):S.winner
+  if(!settings)return S.winner;
+  const result=Match.result(ratings,settings.full);
+  if(audit)result.trace=audit.finish();
+  return result
  }catch(e){
   if(settings&&S?.match)return Match.result(ratings,true,e.message);
   throw e
  }finally{S=previous}
 }
+// 只由快速模擬的外層建立。試算分支不共用正式牌局的 match，也不額外呼叫亂數。
+function simulationAudit(){
+ const states=[],decisions=[],events=[],cards=[];
+ let previous='';
+ function snapshot(){
+  const {turn,ar,vp,alert,merit,mob,hand,deck,discard,out,active,fired,diplomat,ready,heads,force,round,moved,winner,reason}=S;
+  const raw=JSON.stringify({turn,ar,vp,alert,merit,mob,hand,deck,discard,out,active,fired,diplomat,ready,heads,force,round,moved,winner,reason,
+   fields:land.filter(star),scoringFields:land.filter(scoreStar),control:all.map(control),board:S.board.map(row=>row.map(d=>[d.uid,d.c,d.n]))});
+  if(previous!==raw){states.push(JSON.parse(raw));previous=raw}
+  return states.length-1
+ }
+ function event(kind,detail){
+  events.push({kind,step:decisions.length-1,turn:S.turn,ar:S.ar,log:S.log.length,...structuredClone(detail)})
+ }
+ Match.audits.set(S.match,{event});
+ snapshot();
+ function step(side,level){
+  const t=now(),before=states.length-1,start=S.log.length;
+  const d={side,level,type:t.type,label:t.label,before,candidates:[],drawStart:S.match.draws.length};
+  const action=decide(t,level,false,d);
+  d.action=action;
+  if(!d.candidates.length){
+   if(action.kind==='choose'){
+    d.candidates=options(t).map(o=>({label:o.label,site:o.site,score:null}));
+    d.selected=action.index;d.reason='確認已選政變或執行會戰重擲，不重新評分'
+   }else{
+    d.candidates=[{label:t.label||action.kind,score:null}];d.selected=0;
+    d.reason=t.type==='extra'?(action.kind==='extra'?'有留牌，使用額外行動輪':'無留牌，結束行動輪'):t.type==='setup'?'部署完畢，確認配置':'確認結算訊息，無須評分'
+   }
+  }
+  const chosen=d.candidates[d.selected];
+  if(!d.reason){
+   const runner=Math.max(...d.candidates.filter((_,i)=>i!==d.selected).map(o=>o.score));
+   d.reason=d.candidates.length===1?'唯一參評選項':'含隨機調整後評分最高'+(Number.isFinite(runner)?'，領先次選 '+(chosen.score-runner).toFixed(3):'');
+   if(chosen.mode&&action.mode!==chosen.mode)d.reason+='。抗戰期間依日軍事件規則先結算事件，再選行動'
+  }
+  if(action.kind==='play'){
+   if(cards.length)cards.at(-1).after=before;
+   cards.push({step:decisions.length,before,id:action.id,side,mode:action.mode})
+  }
+  decisions.push(d);
+  applyDecision(action);
+  d.after=snapshot();d.log=[start,S.log.length];d.drawEnd=S.match.draws.length
+ }
+ function finish(){
+  if(cards.length)cards.at(-1).after=states.length-1;
+  return {version:1,states,decisions,cards,events}
+ }
+ return {step,finish}
+}
 if(typeof document==='undefined'){
- if(typeof CARDS==='undefined')importScripts('cards.js','board.js','engine.js','actions.js','events.js','ai.js','match.js');
+ if(typeof CARDS==='undefined')importScripts(...['cards','board','engine','actions','events','ai','match'].map(n=>n+'.js'+self.location.search));
  self.onmessage=e=>self.postMessage(simulateMatch(e.data.ratings,e.data.settings))
 }

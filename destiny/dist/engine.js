@@ -84,7 +84,7 @@ function win(p,reason){if(S.winner)return;S.winner=p;S.reason=reason;S.q=[];note
 function leader(tie=S.diplomat){return S.vp>0?R:S.vp<0?B:tie}
 function vp(p,n,why=''){
  if(S.winner||!n)return;
- S.vp+=(p===R?n:-n);track('vp');note(why+faction(p)+' '+signed(n)+' VP，'+vpText()+'。','score');
+ S.vp+=(p===R?n:-n);track('vp',p,n,why);note(why+faction(p)+' '+signed(n)+' VP，'+vpText()+'。','score');
  if(Math.abs(S.vp)>=20)win(leader(),'天命國運達 20 VP')
 }
 function alertBy(n,min=1,why=''){

@@ -4,7 +4,7 @@
 const levels=['入門','標準','進階'];
 const railNear=Object.fromEntries(land.map(i=>[i,near[i].filter(j=>tracks.includes(edge(i,j)))]));
 const crossRail=new Set(land.filter(i=>rail(i)&&railNear[i].some(j=>zone(j)!==zone(i))));
-function decide(t=now(),level=S.ai?.level??1,forecast=false){
+function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
  const p=t.p,q=other(p),mine=S.hand[p],lead=p===R?S.vp:-S.vp;
  const hard=level===2,easy=level===0,noise=[2.65,.62,.12][level];
  // 進階紅方專用修正：避免低勝率政變、落後時自壓警戒、白送藍方事件與後方空堆影響力。
@@ -15,10 +15,16 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
  function best(list,score,jitter=noise){
   let ix=-1,hi=-Infinity;
   for(let i=0;i<list.length;i++){
-   let v=score(list[i],i)+(forecast?0:(gameRandom()-.5)*jitter);
+   const base=score(list[i],i),noiseTerm=forecast?0:(gameRandom()-.5)*jitter,v=base+noiseTerm;
+   if(audit){
+    const o=list[i],j=o.steps?.[0];
+    audit.candidates.push({id:o.id||o.card,mode:o.mode,site:o.site,unit:j?.uid,label:o.label, ...o.evaluation,
+     base,noise:noiseTerm,score:v,...(!Number.isFinite(v)?{excluded:String(v)}:{})})
+   }
    if(v>hi){hi=v;ix=i}
   }
   if(ix<0)throw Error('找不到合法決策 '+t.type);
+  if(audit)audit.selected=ix;
   return ix
  }
  const region=id=>+id.slice(1)-1,held=mine.filter(scoring),due=held.filter(id=>!S.round.seen.includes(id));
@@ -260,12 +266,13 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
   return chance*(gain+winAlert)+(1-chance)*((safe?0:harm(i,a,6))+failAlert-loss)+(u.optional||hard?0:.25)-2.45*front+redFix
  }
  // 支援只新增不撤回。每一步以同一組合法性檢查和戰力修正比較。
- function reinforce(u){
+ function reinforce(u,record=null){
   const f=forceData(u),mandatory=!f.att.some(([j,d])=>d.c===p)&&u.id!=='M37';
   if(u.id==='M37'||easy&&!mandatory&&u.a.length>=2)return null;
   let choice=null,high=mandatory?-Infinity:0;
   const tryAdd=v=>{
    let g=forceData(v),delta=g.A+g.mod-f.A-f.mod;
+   if(record)record.push({a:v.a,white:v.white,delta});
    if(delta>high){choice=v;high=delta}
   };
   for(let j of cached('bsup:'+u.p+':'+u.i+':'+(u.local?1:0)+':'+u.id,()=>baseSupport(u,u.i))){
@@ -1094,8 +1101,12 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
    beforeEvents[id]=event;
    const modes=head?['event']:legalModes(p,id);
    for(let mode of modes){
-    if(!head&&mode==='event'&&(c===p||isExpansion(id))&&event<=0&&modes.some(m=>m!=='event'&&m!=='pass'))continue;
+    if(!head&&mode==='event'&&(c===p||isExpansion(id))&&event<=0&&modes.some(m=>m!=='event'&&m!=='pass')){
+     if(audit)(audit.skipped??=[]).push({id,mode,event,reason:'事件估值不大於零，有其他可用行動'});
+     continue
+    }
     let v=mode==='event'?event:actionValue(mode,mode.startsWith('d')?4:n,id);
+    const rawValue=v;
     if(mode!=='event'){
      // 先在己控上海立星可以讓 M39 失效，避免日軍入場。
      const saveShanghai=mode==='establish'&&id==='M39'&&forced&&event<0&&who(27)===p&&layoutSites(p,mode,n).includes(27);
@@ -1141,7 +1152,9 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
      else if(id==='E13')v+=2;
      else if(n>CARDS[opponent].ops)v+=.48
     }
-    actions.push({id,mode,v})
+    const candidate={id,mode,v};
+    if(audit)candidate.evaluation={ops:n,event,raw:rawValue,adjusted:v,forced:!!forced};
+    actions.push(candidate)
    }
   }
   if(t.peekScores)return actions;
@@ -1549,12 +1562,20 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false){
  if(t.type==='headline'||t.type==='turn')return plan();
  const list=options(t);
  if(t.type==='support'){
-  const u=reinforce(t);
+  const gains=audit?[]:null,u=reinforce(t,gains);
   const index=list.findIndex(o=>{
    const j=o.steps[0];
    return u?j?.type==='support'&&j.white===u.white&&j.a.join(',')===u.a.join(','):j?.op==='fight'
   });
   if(index<0)throw Error('無法確認會戰支援');
+  if(audit){
+   audit.candidates=list.map(o=>{
+    const j=o.steps[0],gain=j?.type==='support'?gains.find(g=>g.white===j.white&&g.a.join(',')===j.a.join(',')):null;
+    return {label:o.label,site:o.site,score:gain?.delta??(j?.op==='fight'?0:null)}
+   });
+   audit.selected=index;
+   audit.reason=u?'比較新增支援後的戰力增量，選擇增量最高的合法支援':'支援已足、受到限制或無可增加的戰力，直接擲骰'
+  }
   return {kind:'choose',index}
  }
  // 確認已選政變、重擲古田會議的零點，不會在目標與確認間來回。
