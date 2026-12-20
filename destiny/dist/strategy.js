@@ -261,7 +261,7 @@ const StrategyGuide=(()=>{
    TABS.map(([id,lbl])=>'<button type="button" data-sg="'+id+'" class="'+(id===tab?'selected':'')+'">'+lbl+'</button>').join('')+
    '</div><a class="sgPdf" href="'+pdf+'" target="_blank">PDF 手冊</a></div>'+
    '<div class="tuBody sgBody" tabindex="-1"><div class="sgHero"><span>100 局進階 AI 實測 · 紅 51% : 藍 49%</span><small>規則：128 張戰略佈局版（鐵路破修＋停戰區政變＋受降修訂）</small></div>'+body+
-   '<p class="sgFoot"><a href="'+pdf+'" target="_blank">開啟／下載完整 10 頁 PDF 攻略手冊（含向量圖表與卡牌縮圖）</a> · '+btn('teach','前往互動練習','sgLinkBtn')+' · '+btn('rules','返回規則','sgLinkBtn')+'</p></div>','tuDialog sgDialog');
+   '<p class="sgFoot"><a href="'+pdf+'" target="_blank">開啟／下載完整 11 頁 PDF 攻略手冊（含向量圖表與卡牌縮圖）</a> · '+btn('teach','前往互動練習','sgLinkBtn')+' · '+btn('rules','返回規則','sgLinkBtn')+'</p></div>','tuDialog sgDialog');
   D.setAttribute('aria-label','中國之命運新手實戰攻略');
   D.querySelector('.sgBody')?.focus({preventScroll:true});
  }
