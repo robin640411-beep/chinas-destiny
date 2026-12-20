@@ -196,7 +196,7 @@ function frame(content,tab){
 }
 const here=()=>live&&lobby.hidden?button('go:'+contextIndex(),'目前步驟 · '+lessons[contextIndex()].title,'tuTag'):'';
 function catalog(){
- frame('<div class="tuHeading"><h2>課程目錄</h2>'+here()+'</div><input type="search" id="tuSearch" placeholder="搜尋規則，例如　鐵路、支配、停火" aria-label="搜尋課程"><div id="tuContents"></div><p class="tuMuted">勾號代表完成本課全部練習。點選任一課可重練，或按「上課」繼續。</p>','index');
+ frame('<div class="tuHeading"><h2>課程目錄</h2><div>'+btn('guide','實戰攻略','tuTag')+' '+here()+'</div></div><input type="search" id="tuSearch" placeholder="搜尋規則，例如　鐵路、支配、停火" aria-label="搜尋課程"><div id="tuContents"></div><p class="tuMuted">勾號代表完成本課全部練習。點選任一課可重練，或按「上課」繼續。</p>','index');
  D.querySelector('#tuSearch').value=query;filterLessons()
 }
 function filterLessons(){

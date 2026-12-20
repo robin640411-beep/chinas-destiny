@@ -31,8 +31,10 @@ def inline(m):
   code=code.replace('src="assets/cards/\'+id+\'.webp"','src="\'+asset(\'assets/cards/\'+id+\'.webp\')+\'"')
   code=code.replace("url(assets/'+(scoring(id)?'map.jpg);background-position:'","url('+(scoring(id)?asset('assets/map.jpg')+');background-position:'").replace(":'art/'+id+'.webp)')",":asset('assets/art/'+id+'.webp')+')')")
   code=code.replace("let path='assets/rules/p-'+i+'.jpg';","let path=asset('assets/rules/p-'+i+'.jpg');")
-  for fn in ['assets/board.webp','assets/aid.pdf']:
+  for fn in ['assets/board.webp','assets/aid.pdf','assets/guide.pdf']:
    code=code.replace('"'+fn+'"','"\'+asset(\''+fn+'\')+\'"')
+ if m[1]=='strategy.js':
+  code=code.replace("assetUrl('assets/guide.pdf')","asset('assets/guide.pdf')")
  # 單檔版由同一份規則程式建立背景模擬，無須連網讀取 Worker。
  core=m[1] in ['cards.js','board.js','engine.js','actions.js','events.js','ai.js','match.js','sim-worker.js']
  return ('<script data-core>' if core else '<script>')+code+'</script>'

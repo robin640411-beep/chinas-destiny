@@ -16,7 +16,7 @@ assets = {}
 for p in SHARED.rglob('*'):
     if p.is_file() and not p.name.startswith('.'):
         rel = p.relative_to(SHARED).as_posix()
-        if rel.startswith('cards/') or rel.startswith('rules/') or rel == 'aid.pdf':
+        if rel.startswith('cards/') or rel.startswith('rules/') or rel in ('aid.pdf', 'guide.pdf'):
             continue
         assets['../assets/' + rel] = [mime_map[p.suffix], base64.b64encode(p.read_bytes()).decode()]
 for p in LOCAL.rglob('*'):

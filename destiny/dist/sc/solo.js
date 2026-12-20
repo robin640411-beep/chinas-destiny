@@ -20,7 +20,7 @@ function openLobby(){
  '<div class="lobbyLabel">选择你的阵营</div><div class="sideChoices" role="group" aria-label="选择你的阵营">'+sides.map(factionButton).join('')+'</div>'+
  '<div class="levelBar"><b>AI 难度</b><div class="levelChoices" role="group" aria-label="AI 难度">'+levels.map((v,i)=>'<button data-act="level:'+i+'" aria-pressed="false">'+v+'</button>').join('')+'</div></div>'+
  '<p id="levelInfo" aria-live="polite"></p>'+'<div class="startModes">'+btn('begin:solo','开始 AI 对战','primary startSolo')+btn('watchSetup',icon('eye')+'AI 对 AI 观战','sub startWatch')+btn('sim',icon('speed')+'快速模拟','sub startSim')+'</div>'+
- '<div class="lobbyLinks">'+btn('demo',icon('book')+'实战教学','tuLink')+btn('teach','图文练习')+btn('info',icon('log')+'对战信息','infoLink')+btn('begin:pair','同机双人')+btn('import','导入存档')+btn('rules','游戏规则')+btn('expansion','新增卡牌')+btn('changelog','更新说明')+'</div>'+
+ '<div class="lobbyLinks">'+btn('demo',icon('book')+'实战教学','tuLink')+btn('teach','图文练习')+btn('guide',icon('target')+'实战攻略','tuLink')+btn('info',icon('log')+'对战信息','infoLink')+btn('begin:pair','同机双人')+btn('import','导入存档')+btn('rules','游戏规则')+btn('expansion','新增卡牌')+btn('changelog','更新说明')+'</div>'+
  (live?btn('resume',icon('undo')+' 返回本局','returnGame'):'')+'</div>';
  updateLobby();lobby.scrollTop=0
 }

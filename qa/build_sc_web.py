@@ -28,7 +28,7 @@ def convert_web_text(text: str) -> str:
     # Actually 「」 is safe in JS strings too, keeping convert_quotes=False guarantees zero regex/test drift.
     out = to_sc(text, convert_quotes=False)
     # Fix any rare single-character leftovers in specific UI words
-    out = out.replace('繁體', '繁体')  # keep language switcher label fixed afterwards!
+    out = out.replace('繁體', '繁体').replace('急著', '急着').replace('踩煞车', '踩刹车')
     return out
 
 
