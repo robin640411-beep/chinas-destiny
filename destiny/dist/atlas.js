@@ -64,7 +64,7 @@ function regionInfo(z){
  const lead=d?faction(d>0?R:B)+' ＋'+Math.abs(d)+' VP':'平手，國運不變';
  const row=p=>'<tr><td>'+faction(p)+'</td><td>'+a[p].n+'</td><td>'+(fields.length?a[p].s+' / '+fields.length:'—')+'</td><td>'+a[p].label+'</td><td><b>'+a[p].pts+'</b></td></tr>';
  popup('<div class="eyebrow">'+icon('chart')+' 戰區計分試算</div><h2>'+zones[z]+'戰區</h2>'+
-  (pausedZone(z)&&!S.winner?'<p class="warning">警戒 '+S.alert+'，本區停火。禁止主動會戰與政變，仍可放置影響力或執行事件。</p>':'')+
+  (pausedZone(z)&&!S.winner?'<p class="warning">警戒 '+S.alert+'，本區停火。禁止主動發動會戰；仍可派兵跨區支援、進行政變、放置影響力、戰略佈局或鐵路破修。</p>':'')+
   '<p class="fieldNote">實體戰場 '+count+' 格</p>'+
   (S.round.fieldBlocks?.includes(z)?'<p class="warning">M40　本回合雙方皆不可在此區建立或移入戰場。</p>':'')+
   (count?'':'<p class="warning">本區沒有戰場，只計在場。重新建立戰場後恢復一般計分。</p>')+

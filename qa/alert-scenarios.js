@@ -44,7 +44,7 @@
  for(const i of [2,12,20]){addPoint(i,B);addPoint(i,R)}
  for(const i of [2,12,20]){
   assert(peace(i));assert(canPlace({p:R,n:1},i));
-  assert.equal(battleSites(battle(R,[i],0)).length,0);assert.equal(coupPairs(coup(R,[i],0)).length,0);
+  assert.equal(battleSites(battle(R,[i],0)).length,0);assert.equal(coupPairs(coup(R,[i],0)).length,1);
   S.board[33]=[];clash(33,6,1,0,0);resolveAll();assert(!peace(i));
   assert.equal(battleSites(battle(R,[i],0)).length,1);assert.equal(coupPairs(coup(R,[i],0)).length,1)
  }
@@ -69,7 +69,7 @@
    const task=coup(R,[i],0);next(task);
    choose(0);assert.equal(now().text.includes('立即和平終局'),i===33);choose(0);
    assert.equal(control(i),a>1?R:B);assert.equal(S.vp,0);
-   assert.equal(S.alert,i===33?(a>1?1:3):2);assert.equal(S.winner,i===33&&a>1?B:null);
+   assert.equal(S.alert,i===33?(a>1?1:2):2);assert.equal(S.winner,i===33&&a>1?B:null);
    if(S.winner)assert.equal(S.q.length,0)
   }
   reset(5);addPoint(33,R,true,1);addPoint(33,B,true,1);

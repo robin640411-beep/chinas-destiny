@@ -136,14 +136,14 @@ const Match=(()=>{
    if(t.op==='split'&&m.pending.id==='E38')mark('E38split');
    if(t.op==='reduce'&&n>0&&['L46','M40'].includes(m.pending.id))mark(m.pending.id+'loss',n)
   },
-  coup(t,x,y,A,D){
+  coup(t,x,y,A,D,failVP=0){
    const m=S.match;
    const audit=audits.get(m);
    if(audit){
     const a=dieAt(t.i,t.a),b=dieAt(t.i,t.b);
-    audit.event('coup',{site:t.i,p:t.p,attacker:a,defender:b,ops:t.ops,roll:[x,y],mod:[A-x-a.n-t.ops,D-y-b.n],total:[A,D],success:A>D,protected:!!t.safe})
+    audit.event('coup',{site:t.i,p:t.p,attacker:a,defender:b,ops:t.ops,roll:[x,y],mod:[A-x-a.n-t.ops,D-y-b.n],total:[A,D],success:A>D,protected:!!t.safe,failVP})
    }
-   m.coups.push({i:t.i,p:t.p,x,y,A,D,vp:A>D?0:coupFailureVP,vpTo:A>D?null:other(t.p),before:control(t.i),t:S.turn,a:S.ar,star:star(t.i)});
+   m.coups.push({i:t.i,p:t.p,x,y,A,D,vp:A>D?0:failVP,vpTo:A>D||!failVP?null:other(t.p),before:control(t.i),t:S.turn,a:S.ar,star:star(t.i)});
    m.coup=true;if(m.pending&&m.moves.at(-1)[2]!=='event')m.moves.at(-1)[4]=t.ops
   },
   fight(t,r,res,f){

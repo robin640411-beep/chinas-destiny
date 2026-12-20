@@ -100,7 +100,7 @@ const TableGuide=(()=>{
   at(23,'再选徐州，分配最后一点。'),pick('确认蓝 2 扣至蓝 1，查看战后控制。'));
  const contest={37:'R2 B3'};
  const confront=(id,mode='coup')=>[...card(id,mode,'选「政变」。只比较指定的两颗，不计相邻支援。'),at(37,'点华中战场武汉，这里有红 2 和蓝 3。'),pick('指定红 2 对蓝 3。平手算发动方失败。'),choice('掷骰判定','确认风险后掷骰。红方的 1 OP 直接加到发动总和。')];
- chapter('政变失败的代价',[37],position(R,'E22',contest,{seed:14,init(){S.alert=2}}),'红 2 整颗移除，蓝方不得 VP。战场政变失败使警戒 2 升到 3，东北解除停火。',
+ chapter('政变失败的代价',[37],position(R,'E22',contest,{seed:14,init(){S.alert=2}}),'武汉属非停战区，红 2 整颗移除，无额外警戒或 VP 惩罚。若在停战区 ★ 战场政变失败，对手才获得 1 VP。',
   confront('E22'),ack('双方都掷出 4。红 2＋1＋4 与蓝 3＋4 都是 7，所以失败。'));
  chapter('政变成功与和平',[37],position(R,'E22',contest,{seed:204,init(){S.alert=2}}),'红方以 8 比 7 收编蓝 3。警戒降至 1，国运平手，持外交牌的红方立即获胜。',
   confront('E22'));
@@ -111,7 +111,7 @@ const TableGuide=(()=>{
   cue('close','红方先到第 2 格，每回合可尝试动员两次。蓝方也到第 2 格时，这项特权就会消失。关闭表格回到地图。'));
  const lastEast=()=>{S.alert=4;S.pastLayouts=[20,23,27].map(i=>({p:B,i,on:false,turn:4}))};
  chapter('停火时移除最后一星',[26],position(R,'E35',{26:'B6 B1 R1',28:'R1'},{init:lastEast}),'华东失去最后的实体战场，双方只计在场。停火与控制不变，这一步没有直接得分。',
-  card('E35','revoke','选「移除战场」。只需 2 OP。停火禁止主动交战，仍能改变战场。'),
+  card('E35','revoke','选「移除战场」。只需 2 OP。停火禁止主动会战，仍能政变、支援与改变战场。'),
   at(26,'点南京。虽然蓝方控制，红方在这里有一颗影响力，就能移除实体 ★。'),pick('确认移除最后一星。对照弹窗中的双方试算，注意华东现在无法全控。'));
  const east={20:'R2',21:'B6 B1 R1',23:'R1',24:'B2',25:'B2',26:'R3',27:'R1'};
  chapter('重建战场与计分',[21],position(B,'E07',east,{init(){lastEast();S.pastLayouts.push({p:R,i:26,on:false,turn:4})}}),'青岛是华东唯一的实体战场。蓝方控制地点少于红方，只有在场 3 加战场 1，不能全控。',

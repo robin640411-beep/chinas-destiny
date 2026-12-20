@@ -18,23 +18,31 @@ new Function('assert',code+`
  for(const safe of [false,true])for(const diff of [-1,0,1]){
   const ops=i>39?4:0;
   setup(p,i,target,2+diff,2+ops);confirm(coup(p,[i],ops,{safe}));
-  const c=S.match.coups[0],failed=diff<=0;
+  const c=S.match.coups[0],failed=diff<=0,extra=i===33&&target!==W;
   assert.equal(c.A-c.D,diff);
-  assert.equal(c.vp,0);assert.equal(c.vpTo,failed?other(p):null);
+  assert.equal(c.vp,0);assert.equal(c.vpTo,null);
   assert.equal(S.vp,0);
-  assert.equal(S.alert,i===33?(failed?4:2):3);
+  assert.equal(S.alert,extra?(failed?3:2):3);
   assert.equal(of(i,p).length,failed?+safe:2);
   assert.equal(c.after,control(i));
-  assert.doesNotMatch(now().text,/獲得 1 VP/);
+  assert.doesNotMatch(now().text,/獲得 \\+1 VP/);
   if(diff===0)assert(now().text.includes('平手算失敗'));
   accept();assert.equal(now().label,'end');assert.equal(S.match.coups.length,1);
   countCases++
  }
+ // 停戰區 ★ 戰場政變：成功警戒 +1，失敗（含平手）對手 +1 VP；白骰無額外影響。
  for(const p of sides){
   const s=p===R?-1:1;
+  setup(p,26,other(p),1,2);S.alert=4;S.vp=19*s;
+  confirm(coup(p,[26],0),/對手獲得 \\+1 VP/);
+  assert.equal(S.winner,other(p));assert.equal(S.vp,20*s);assert.equal(S.alert,4);
+  assert.equal(S.match.coups[0].vp,1);assert.equal(S.match.coups[0].vpTo,other(p));
+  setup(p,26,other(p),3,2);S.alert=4;
+  confirm(coup(p,[26],0),/4 → 5/);
+  assert(!S.winner);assert.equal(S.vp,0);assert.equal(S.alert,5);
   setup(p,33);S.alert=2;S.vp=19*s;
   confirm(coup(p,[33],0));
-  assert(!S.winner);assert.equal(S.vp,19*s);assert.equal(S.alert,3);
+  assert(!S.winner);assert.equal(S.vp,19*s);assert.equal(S.alert,2);
   assert(!has(33,p));assert.equal(S.match.coups[0].after,other(p));
   setup(p);S.active=['M31'];S.vp=18*s;
   confirm(coup(p,[32],0),/先扣 1 VP/);
@@ -44,6 +52,7 @@ new Function('assert',code+`
   assert.equal(S.vp,20*s);assert.equal(S.match.coups.length,0);assert(has(32,p));
   setup(p);S.active=['M31'];S.round.m31Paid=true;
   confirm(coup(p,[32],0));assert.equal(S.vp,0);
+  setup(p,26,W,1,2);if(p===R){S.alert=4;confirm(coup(R,[26],0),/白骰/);assert.equal(S.vp,0);assert.equal(S.alert,4);assert.equal(S.match.coups[0].vp,0);}
   setup(p,32,other(p),2,6);S.vp=19*s;
   next(coup(p,[32],2,{optional:true,safe:true}));
   for(const level of [0,1,2])assert.equal(decide(now(),level).index,0,"事件保護且失敗不送分，可安全嘗試");

@@ -100,7 +100,7 @@ const TableGuide=(()=>{
   at(23,'再選徐州，分配最後一點。'),pick('確認藍 2 扣至藍 1，查看戰後控制。'));
  const contest={37:'R2 B3'};
  const confront=(id,mode='coup')=>[...card(id,mode,'選「政變」。只比較指定的兩顆，不計相鄰支援。'),at(37,'點華中戰場武漢，這裡有紅 2 和藍 3。'),pick('指定紅 2 對藍 3。平手算發動方失敗。'),choice('擲骰判定','確認風險後擲骰。紅方的 1 OP 直接加到發動總和。')];
- chapter('政變失敗的代價',[37],position(R,'E22',contest,{seed:14,init(){S.alert=2}}),'紅 2 整顆移除，藍方不得 VP。戰場政變失敗使警戒 2 升到 3，東北解除停火。',
+ chapter('政變失敗的代價',[37],position(R,'E22',contest,{seed:14,init(){S.alert=2}}),'武漢屬非停戰區，紅 2 整顆移除，無額外警戒或 VP 懲罰。若在停戰區 ★ 戰場政變失敗，對手才獲得 1 VP。',
   confront('E22'),ack('雙方都擲出 4。紅 2＋1＋4 與藍 3＋4 都是 7，所以失敗。'));
  chapter('政變成功與和平',[37],position(R,'E22',contest,{seed:204,init(){S.alert=2}}),'紅方以 8 比 7 收編藍 3。警戒降至 1，國運平手，持外交牌的紅方立即獲勝。',
   confront('E22'));
@@ -111,7 +111,7 @@ const TableGuide=(()=>{
   cue('close','紅方先到第 2 格，每回合可嘗試動員兩次。藍方也到第 2 格時，這項特權就會消失。關閉表格回到地圖。'));
  const lastEast=()=>{S.alert=4;S.pastLayouts=[20,23,27].map(i=>({p:B,i,on:false,turn:4}))};
  chapter('停火時移除最後一星',[26],position(R,'E35',{26:'B6 B1 R1',28:'R1'},{init:lastEast}),'華東失去最後的實體戰場，雙方只計在場。停火與控制不變，這一步沒有直接得分。',
-  card('E35','revoke','選「移除戰場」。只需 2 OP。停火禁止主動交戰，仍能改變戰場。'),
+  card('E35','revoke','選「移除戰場」。只需 2 OP。停火禁止主動會戰，仍能政變、支援與改變戰場。'),
   at(26,'點南京。雖然藍方控制，紅方在這裡有一顆影響力，就能移除實體 ★。'),pick('確認移除最後一星。對照彈窗中的雙方試算，注意華東現在無法全控。'));
  const east={20:'R2',21:'B6 B1 R1',23:'R1',24:'B2',25:'B2',26:'R3',27:'R1'};
  chapter('重建戰場與計分',[21],position(B,'E07',east,{init(){lastEast();S.pastLayouts.push({p:R,i:26,on:false,turn:4})}}),'青島是華東唯一的實體戰場。藍方控制地點少於紅方，只有在場 3 加戰場 1，不能全控。',

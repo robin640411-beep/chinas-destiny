@@ -30,7 +30,7 @@ S.q=[T('place',R,{n:1,diplomatic:false,bonus:[],id:'E35'})];
 let d=safeDecide(2),pickedSite=options(now())[d.index].site;
 assert.equal(zone(pickedSite),2,'公開算牌應優先投資唯一未出計分牌的華東戰區');
 
-// 2. 1945 日本受降跨時期前瞻：同為雙黃骰重兵駐守的 ★ 戰場（皆需 2 OP 放置影響力），關內雙黃骰受降後將轉為兩顆藍 1（放 1 顆紅骰仍由藍方控制），東北雙黃骰受降後全撤（放 1 顆紅骰即由紅獨佔戰場！），紅方應精準搶進東北戰場。
+// 2. 1945 日本受降跨時期前瞻（平衡修訂版：東北有黃格各放紅 1、關內有黃格各放藍 1）：東北不放紅也自動得紅 1，關內不卡位將白送藍控；紅方應優先搶進關內 ★ 戰場（西安／鄭州／武漢）阻止藍方受降獨佔！
 baseBoard(4,6);
 S.out=['E01','E02','E03','E04'];
 for(let k=0;k<3;k++)addPoint(5,R,true,6);
@@ -39,7 +39,7 @@ for(let k=0;k<3;k++)addPoint(35,R,true,6);
 for(const i of [31,32,33,36,37]){addPoint(i,Y,true,3);addPoint(i,Y,true,2)}
 S.q=[T('place',R,{n:2,diplomatic:false,bonus:[],id:'E31'})];
 d=safeDecide(2);pickedSite=options(now())[d.index].site;
-assert([4,6].includes(pickedSite),'第 4 回合末應預判日本受降差異（東北雙黃全撤 vs 關內雙黃轉雙藍），優先搶進東北戰場');
+assert([31,33,36,37].includes(pickedSite),'第 4 回合末應預判日本受降差異（東北自動放紅 1 vs 關內放藍 1），優先卡位關內戰場阻止藍方白拿控制權');
 
 // 3. 整手牌序協同（先佈局奪支配、再打計分牌）：華東無空置戰場可撿，手握計分牌 E03 與 3 OP 牌且行動輪充裕時，先立星搶下支配（3→9 分）而非急著空打計分牌。
 baseBoard(2,2);

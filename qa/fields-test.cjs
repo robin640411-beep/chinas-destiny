@@ -42,7 +42,7 @@ ready();addPoint(37,R);addPoint(37,B);addPoint(33,B);S.alert=2;S.vp=-2;
 assert.equal(decide(now(),2).mode,'revoke');
 play(R,'E06','revoke');run();pick(37);
 assert(!star(37));assert(layoutSites(B,'revoke',2).includes(33));assert(done('E06'));assert.equal(now().p,B);
-assert(!battleResult(37,6,2).raises);assert.equal(coupWarning(37),'');
+assert(!battleResult(37,6,2).raises);assert(coupWarning(37).includes('一般格政變'));
 S.hand={R:[],B:[]};S.alert=4;finishRound();assert(!star(37));assert(star(36));assert.equal(fieldCount(3),3);
 accept();assert.equal(S.turn,2);assert.equal(fieldCount(3),3);assert(!star(37));assert(validFields(S));assert(layoutSites(B,'revoke',2).includes(33));
 ready();S.alert=2;addPoint(39,R);addPoint(39,B);S.vp=3;
@@ -51,7 +51,7 @@ play(R,'E30','establish');run();pick(39);assert(star(39));assert(coupWarning(39)
 assert(battleResult(39,6,2).raises);
 {const rnd=Math.random;try{
  Math.random=()=>0;
- doCoup({p:B,i:39,ops:0,a:of(39,B)[0].uid,b:of(39,R)[0].uid});run();assert.equal(S.alert,3);assert(!S.winner);
+ doCoup({p:B,i:39,ops:0,a:of(39,B)[0].uid,b:of(39,R)[0].uid});run();assert.equal(S.alert,2);assert(!S.winner);
  addPoint(39,B);S.alert=2;
  doCoup({p:B,i:39,ops:2,a:of(39,B)[0].uid,b:of(39,R)[0].uid});run();assert.equal(S.alert,1);assert.equal(S.winner,R)
 }finally{Math.random=rnd}}
@@ -97,7 +97,7 @@ while(S.turn<5){
 }
 S.board[30]=[];assert.equal(fieldCount(2),0);
 assert.equal(stats(2).R.rank,1);assert.equal(stats(2).R.pts,3);assert.equal(stats(2).B.pts,3);
-assert.equal(stats(2).R.s,0);assert(!battleResult(23,6,2).raises);assert(battleResult(23,11,10).raises);assert(!coupWarning(23));
+assert.equal(stats(2).R.s,0);assert(!battleResult(23,6,2).raises);assert(battleResult(23,11,10).raises);assert(coupWarning(23).includes('一般格政變'));
 score(2,true);assert(!S.winner);assert.equal(S.vp,0);assert(S.log.some(l=>l.msg.includes('無戰場')));
 const empty=JSON.stringify(S);
 S.board[21]=[];S.board[22]=[];S.board[24]=[];

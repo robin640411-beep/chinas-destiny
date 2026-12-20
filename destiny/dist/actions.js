@@ -211,10 +211,12 @@ function startOps({p,id,mode,ops}){
 }
 function coupPairs({p,sites=land,target='RBYW',forced,safe,ignore=false}){
  return sites.flatMap(i=>{
-  if(!ignore&&peace(i)||i===30&&p===R&&af('M17'))return [];
+  if(i===30&&p===R&&af('M17'))return [];
   return of(i,p).filter(a=>!forced||a.uid===forced).flatMap(a=>dice(i).filter(b=>b.c!==p&&!(era()===2&&b.c===Y)&&!(p===B&&b.c===W)&&!(era()===1&&b.c===other(p))&&match(b,target)&&!(p===B&&af('E27')&&i<20&&b.c===Y)&&!(b.c===R&&protectedRed(i))).map(b=>({i,a,b})))
  })
 }
+const coupHasExtra=(i,c)=>star(i)&&c!==W;
+const coupFailVPAt=(i,c)=>coupHasExtra(i,c)&&peace(i)?1:0;
 const coupFailureVP=0;
 const violatesFront=(p,i,c)=>i<40&&af('M31')&&c===other(p)&&!S.round.m31Paid;
 function coupPreview(t,i,b){
@@ -222,29 +224,35 @@ function coupPreview(t,i,b){
  const projected=S.vp+(front?(p===R?-1:1):0),deficit=opponent===R?projected:-projected;
  const warning=front?'違反抗日民族統一戰線，擲骰前先扣 1 VP。':'';
  if(deficit>=20)return warning+faction(opponent)+'將立即獲勝，不再擲骰。';
- return warning+'失敗（含平手）'+(t.safe?'保留發動骰':'撤除發動骰')+'。'+coupWarning(i,projected)
+ return warning+'失敗（含平手）'+(t.safe?'保留發動骰':'撤除發動骰')+'。'+coupWarning(i,projected,b.c)
 }
-function coupWarning(i,projected=S.vp){
- if(!star(i))return '';
- return S.alert===2?'政變成功時警戒 2 → 1，立即和平終局（'+(projected?'國運領先的':'國運平手，持外交牌的')+faction(projected>0?R:projected<0?B:S.diplomat)+'獲勝）；失敗（含平手）則警戒 2 → 3。':
-  '★ 戰場政變成功時警戒 '+S.alert+' → '+(S.alert-1)+'；失敗（含平手）則'+(S.alert<5?'警戒 '+S.alert+' → '+(S.alert+1):'警戒維持 5')+'。'
+function coupWarning(i,projected=S.vp,targetColor=null){
+ if(targetColor===W)return '目標為地方軍閥白骰：無論成敗或停戰與否，皆無警戒或 VP 額外影響。';
+ if(!star(i))return '一般格政變：無論成敗皆不影響警戒，失敗亦無額外 VP 懲罰。';
+ if(peace(i)){
+  const nextAlert=Math.min(5,S.alert+1);
+  return '停戰區 ★ 戰場政變：成功時警戒 '+S.alert+' → '+nextAlert+(nextAlert>S.alert?'（可能解除停火）':'（維持 5）')+'；失敗（含平手）對手獲得 +1 VP，警戒不變。';
+ }
+ return S.alert===2?'非停戰區 ★ 戰場政變：成功時警戒 2 → 1，立即和平終局（'+(projected?'國運領先的':'國運平手，持外交牌的')+faction(projected>0?R:projected<0?B:S.diplomat)+'獲勝）；失敗（含平手）無額外警戒或 VP 懲罰。':
+  '非停戰區 ★ 戰場政變：成功時警戒 '+S.alert+' → '+(S.alert-1)+'；失敗（含平手）無額外警戒或 VP 懲罰。';
 }
 function doCoup(t){
  const {p,i,ops,safe}=t,a=dieAt(i,t.a),b=dieAt(i,t.b);
  if(!a||!b)return;
  if(violatesFront(p,i,b.c)){S.round.m31Paid=true;vp(p,-1,'違反抗日民族統一戰線，');if(S.winner)return}
+ const extra=coupHasExtra(i,b.c),inTruce=peace(i),failVP=extra&&inTruce?1:0;
  let x=roll(),y=roll(),bonus=ops+(p===R&&b.c===Y&&af('M25')?1:0)-(i===30&&p===R&&af('L11')?2:0),def=b.c===R&&af('E18')?2:0;
  let A=x+a.n+bonus,D=y+b.n+def,ok=A>D;
  let label=name(i)+(ok?'政變成功':'政變失敗');
- let alertText=!star(i)?'':ok?' 戰場政變成功，警戒下降 1 格。':S.alert<5?' 戰場政變失敗，警戒上升 1 格。':' 戰場政變失敗，警戒維持 5。';
+ let alertText=!extra?'':ok?(inTruce?(S.alert<5?' 停戰區戰場政變成功，警戒上升 1 格。':' 停戰區戰場政變成功，警戒維持 5。'):' 非停戰區戰場政變成功，警戒下降 1 格。'):(failVP?' 停戰區戰場政變失敗，'+faction(other(p))+'獲得 +1 VP，警戒不變。':' 非停戰區戰場政變失敗，無額外懲罰。');
  let text=faction(p)+'以'+dieText(a)+' ＋ d10 擲出 '+x+' ＋ '+ops+' Ops'+(bonus!==ops?'，修正 '+signed(bonus-ops):'')+' ＝ '+A+'。目標'+dieText(b)+' ＋ d10 擲出 '+y+(def?'，修正 '+signed(def):'')+' ＝ '+D+'。'+(ok?'目標改為'+color[p]+'骰。':(A===D?'平手算失敗。':'')+(safe?'事件保護，保留發動骰。':'撤除發動骰。')+'')+alertText;
- track('coup',t,x,y,A,D);
+ track('coup',t,x,y,A,D,ok?0:failVP);
  note(where(i)+(ok?' 政變成功。':' 政變失敗。')+text,'coup',{p});
- next(ok?step('convert',p,{i,uid:b.uid,c:p}):!safe&&step('pull',p,{i,uid:a.uid}),star(i)&&alarm(ok?-1:1,1,name(i)+'戰場政變'+(ok?'成功':'失敗')),msg(p,label,text,{rolls:[[p,x],[other(p),y]]}))
+ next(ok?step('convert',p,{i,uid:b.uid,c:p}):!safe&&step('pull',p,{i,uid:a.uid}),ok&&extra&&alarm(inTruce?1:-1,1,name(i)+(inTruce?'停戰區':'')+'戰場政變成功'),!ok&&failVP&&points(other(p),failVP),msg(p,label,text,{rolls:[[p,x],[other(p),y]]}))
 }
 function targets(t,i){
  let {p}=t,blockY=p===B&&af('E27')&&i<20;
- if(peace(i)&&!t.ignore||(S.round.noBattle?.[p]||[]).includes(zone(i)))return [];
+ if(!t.ignore&&(peace(i)||(S.round.noBattle?.[p]||[]).includes(zone(i))))return [];
  if(t.vs)return t.vs.filter(c=>has(i,c)&&!(c===Y&&blockY)&&!(p===B&&c===W));
  if(era()===1)return !blockY&&has(i,Y)?[Y]:[];
  let a=[];
@@ -282,7 +290,7 @@ function battleSites(t){
 function forceData(t,details=false){
  const {p,i,vs,a,id}=t,own=id==='M37'?W:p;
  let offense=id==='M37'?[t.origin]:[i,...a];
- let defenders=vs===W?[]:near[i].filter(j=>has(j,vs)&&!foe(j,vs));
+ let defenders=vs===W||(t.ignore&&peace(i))?[]:near[i].filter(j=>has(j,vs)&&!foe(j,vs));
  let guard=vs===B&&!(S.round.noWhite&&i===31)?'BW':vs;
  let att=offense.flatMap(j=>of(j,own).map(d=>[j,d]));
  if(t.white)att.push(...of(t.white,W).map(d=>[t.white,d]));
@@ -345,7 +353,7 @@ function fight(t,x=roll(),y=roll(),rerolled=false){
  const brief=record.site+'會戰　'+title[f.own]+'進攻，'+title[vs]+'防守。'+record.tier+'，'+record.outcome+'。';
  const units='同格攻軍 '+record.attack.local+'，支援 '+joinForces(record.attack)+'。同格守軍 '+record.defense.local+'，協防 '+joinForces(record.defense)+'。';
  const calc='攻方 '+f.A+' ＋ d10 擲出 '+x+(f.mod?'，修正 '+signed(f.mod):'')+' ＝ '+A+'，守方 '+f.D+' ＋ d10 擲出 '+y+' ＝ '+D+'。';
- let text='';
+ let text=t.ignore&&peace(i)?'停戰區事件會戰：守方無法派兵協防。':'';
  let jobs=[],loss=(att,n)=>{text+=(att?' 攻':' 守')+'方扣 '+n+' 點。';jobs.push(damage(att?p:other(p),att?unique(f.att.map(([j])=>j)):[i],'RBYW',n,{uids:(att?f.att.map(pair=>pair[1]):f.def).map(d=>d.uid),label:att?'分配攻方傷亡':'分配守方傷亡'}))};
  if(res===2){text+=' 目標守軍改為'+color[f.own]+'骰。';for(const d of f.def)jobs.push(step('convert',p,{i,uid:d.uid,c:f.own}))}
  if(res===1)loss(false,Math.max(1,A-2*D));

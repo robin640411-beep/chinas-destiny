@@ -254,19 +254,22 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
   let chance=0;
   for(let x=0;x<10;x++)chance+=Math.max(0,Math.min(10,x+margin));
   chance/=100;
-  // 先扣统一战线的代价，再分别评估成功时的和平终局与失败时的失分。
+  // 依最新规则：白骰无额外影响；非停战区 ★ 成功降警戒、失败无惩罚；停战区 ★ 成功升警戒、失败对手 +1 VP。
   const front=Number(violatesFront(p,i,b.c)),before=lead-front;
   if(before<=-20)return -2300;
   const ahead=before>0||before===0&&S.diplomat===p;
-  const loss=before-coupFailureVP<=-20?2300:(hard?vpScale(q,coupFailureVP):2.45)*coupFailureVP;
+  const extra=coupHasExtra(i,b.c),inTruce=peace(i),failVP=extra&&inTruce?1:0;
+  const loss=!failVP?0:before-failVP<=-20?2300:(hard?vpScale(q,failVP):2.45)*failVP;
   const gain=swing(i,changed(i,p,b.c))+surrenderDelta(i,p,b.c)+anchorLockBonus(i,b.c,true)+
    b.n*(b.c===q?1.47:.88)+.55;
-  const winAlert=!star(i)?0:S.alert===2?(ahead?(chance>=.45?920:20):-1000):(ahead?.65:-1.65)*(S.alert===3?2.2:1)*importance;
-  const failAlert=!star(i)||S.alert>=5?0:(ahead?-1.1:1.45)*(S.alert===2?2.4:1)*importance;
+  const winAlert=!extra?0:inTruce
+   ?(S.alert>=5?0:(ahead?-1.1:1.55)*(S.alert<=3?1.65:1)*importance)
+   :(S.alert===2?(ahead?(chance>=.45?920:20):-1000):(ahead?.65:-1.65)*(S.alert===3?2.2:1)*importance);
+  const failAlert=0;
   let redFix=0;
   if(redHard){
-   if(chance<.5)redFix-=(.5-chance)*(safe?3:5.5);
-   if(star(i)&&!ahead&&S.alert<=3)redFix-=chance*(S.alert<=2?40:3);
+   if(chance<.5)redFix-=(.5-chance)*(safe?3:failVP?6.5:4.5);
+   if(extra&&!inTruce&&!ahead&&S.alert<=3)redFix-=chance*(S.alert<=2?40:3);
   }
   return chance*(gain+winAlert)+(1-chance)*((safe?0:harm(i,a,6))+failAlert-loss)+(u.optional||hard?0:.25)-2.45*front+redFix
  }
@@ -1012,8 +1015,8 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
   return combined
  }
  function railReachScore(side){
-  // 依铁路连通分量一次计算各段远援价值，避免对每条候选边重复执行 28 次 BFS。
-  const seen=new Set(),opp=other(side);let total=0;
+  // 依铁路连通分量计算远援价值；抗战中期（T3–T4）会战目标为日军黄骰，蓝方全期禁打白骰。
+  const seen=new Set(),targets=era()===1?[Y]:side===R?[B,W]:[R];let total=0;
   for(const start of land){
    if(!rail(start)||seen.has(start)||foe(start,side))continue;
    const comp=[start];seen.add(start);
@@ -1027,7 +1030,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
    let pwr=0,threats=0,starThreats=0;
    for(const i of comp){
     pwr+=power(i,side);
-    if(has(i,opp)&&!peace(i)){threats++;if(star(i))starThreats++}
+    if(targets.some(t=>has(i,t))&&!peace(i)){threats++;if(star(i))starThreats++}
    }
    if(pwr>0&&threats>0)total+=Math.min(28,pwr)*(threats*.55+starThreats*.85)
   }
@@ -1045,15 +1048,26 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
    const [a,b]=e.split('-').map(Number);
    const oppLoss=baseOpp-afterOpp,ownGain=afterOwn-baseOwn;
    const net=on?(oppLoss-(baseOwn-afterOwn)):(ownGain-(afterOpp-baseOpp));
-   const choke=([13,14,16,20,23,25,26,27,33,35].includes(a)||[13,14,16,20,23,25,26,27,33,35].includes(b))?1:0;
-   const crowd=on?Math.max(0,br.length-1)*1.1:0;
+   const choke=([13,14,16,20,23,25,26,27,33,35,37].includes(a)||[13,14,16,20,23,25,26,27,33,35,37].includes(b))?1:0;
+   const crowd=on?Math.max(0,br.length-1)*(hard?1.15:easy?.6:.9):0;
    if(redHard){
-    return on?net*.045+(oppLoss>8&&choke?.65:0)-2.15-crowd:net*.035-2.6
+    return on
+     ?net*.055+(oppLoss>6&&choke?1.15:0)+(oppLoss>18?.9:0)-.85-crowd
+     :net*.05+(ownGain>6&&choke?1.05:0)+(ownGain>18?.8:0)-.95
    }
    if(hard&&p===B){
-    return on?net*.025-2.75-crowd:net*.04+(ownGain>8&&choke?.5:0)-2.05
+    return on
+     ?net*.048+(oppLoss>6&&choke?.95:0)+(oppLoss>18?.75:0)-1.05-crowd
+     :net*.056+(ownGain>6&&choke?1.2:0)+(ownGain>18?.9:0)-.8
    }
-   return net*.03-2.2
+   if(easy){
+    return on
+     ?net*.04+(oppLoss>4?.65:0)-1.15-crowd
+     :net*.045+(ownGain>4?.75:0)-1.05
+   }
+   return on
+    ?net*.048+(oppLoss>6&&choke?.85:0)-1.0-crowd
+    :net*.05+(ownGain>6&&choke?.85:0)-.95
   })
  }
  function actionValue(mode,n,id){
@@ -1509,18 +1523,21 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
    const front=Number(violatesFront(p,i,b.c)),before=lead-front;
    if(before<=-20)return -2300;
    const ahead=before>0||before===0&&S.diplomat===p;
-   const loss=before-coupFailureVP<=-20?2300:(hard?vpScale(q,coupFailureVP):2.45)*coupFailureVP;
+   const extra=coupHasExtra(i,b.c),inTruce=peace(i),failVP=extra&&inTruce?1:0;
+   const loss=!failVP?0:before-failVP<=-20?2300:(hard?vpScale(q,failVP):2.45)*failVP;
    const nAfter=c=>count(i,c)+(fresh&&c===p?1:0)+(c===p?1:0)-(c===b.c?1:0);
    const mx=Math.max(nAfter(R),nAfter(B),nAfter(Y),nAfter(W)),ws=[R,B,Y,W].filter(c=>nAfter(c)===mx);
    const winOwner=ws.length===1&&ws[0]!==W?ws[0]:null;
    const convSwing=swing(i,winOwner)-swing(i,baseOwner);
    const gain=convSwing+b.n*(b.c===q?1.47:.88)+.55;
-   const winAlert=!star(i)?0:S.alert===2?(ahead?(chance>=.45?920:20):-1000):(ahead?.65:-1.65)*(S.alert===3?2.2:1)*importance;
-   const failAlert=!star(i)||S.alert>=5?0:(ahead?-1.1:1.45)*(S.alert===2?2.4:1)*importance;
+   const winAlert=!extra?0:inTruce
+    ?(S.alert>=5?0:(ahead?-1.1:1.55)*(S.alert<=3?1.65:1)*importance)
+    :(S.alert===2?(ahead?(chance>=.45?920:20):-1000):(ahead?.65:-1.65)*(S.alert===3?2.2:1)*importance);
+   const failAlert=0;
    let redFix=0;
    if(redHard){
-    if(chance<.5)redFix-=(.5-chance)*(k.safe?3:5.5);
-    if(star(i)&&!ahead&&S.alert<=3)redFix-=chance*(S.alert<=2?40:3);
+    if(chance<.5)redFix-=(.5-chance)*(k.safe?3:failVP?6.5:4.5);
+    if(extra&&!inTruce&&!ahead&&S.alert<=3)redFix-=chance*(S.alert<=2?40:3);
    }
    return chance*(gain+winAlert)+(1-chance)*((k.safe?0:-attN*.7)+failAlert-loss)-2.45*front+redFix
   },-20);
