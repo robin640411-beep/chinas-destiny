@@ -2,7 +2,7 @@
 const Insights=(()=>{
  const tabs=['戰績總覽','局勢演變','卡牌研究','策略分析','戰區分析','軍事分析','歷史對局'];
  const modes={pair:'同機雙人',solo:'玩家對 AI',watch:'AI 觀戰',fast:'快速模擬'};
- const actions={place:'放置影響力',battle:'聯合會戰',coup:'政變',mobil:'政經動員',establish:'建立戰場',revoke:'移除戰場',shiftField:'戰略轉移',dplace:'外交影響力',dcoup:'外交政變',pass:'放棄點數'};
+ const actions={place:'放置影響力',battle:'聯合會戰',coup:'政變',mobil:'政經動員',establish:'建立戰場',revoke:'移除戰場',shiftField:'戰略轉移',breakRail:'破壞鐵路',repairRail:'修復鐵路',dplace:'外交影響力',dcoup:'外交政變',pass:'放棄點數'};
  const tags={direct:'主動',forced:'強制',head:'頭條',chain:'連鎖'};
  const esc=x=>String(x??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
  const date=ms=>new Date(ms+28800000).toISOString().slice(0,16).replace('T',' ');

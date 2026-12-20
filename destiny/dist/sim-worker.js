@@ -30,7 +30,7 @@ function simulationAudit(){
  function snapshot(){
   const {turn,ar,vp,alert,merit,mob,hand,deck,discard,out,active,fired,diplomat,ready,heads,force,round,moved,winner,reason}=S;
   const raw=JSON.stringify({turn,ar,vp,alert,merit,mob,hand,deck,discard,out,active,fired,diplomat,ready,heads,force,round,moved,winner,reason,
-   fields:land.filter(star),scoringFields:land.filter(scoreStar),control:all.map(control),board:S.board.map(row=>row.map(d=>[d.uid,d.c,d.n]))});
+   fields:land.filter(star),scoringFields:land.filter(scoreStar),brokenRails:[...(S.brokenRails||[])],control:all.map(control),board:S.board.map(row=>row.map(d=>[d.uid,d.c,d.n]))});
   if(previous!==raw){states.push(JSON.parse(raw));previous=raw}
   return states.length-1
  }

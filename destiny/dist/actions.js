@@ -35,7 +35,23 @@ function railReach(i,p){
  }
  return [...visited].slice(1)
 }
-const cut=e=>S.round.cuts.includes(e)||af('M35')&&['23-34','33-34'].includes(e);
+const cut=e=>S.round.cuts.includes(e)||!!S.brokenRails?.includes(e)||af('M35')&&['23-34','33-34'].includes(e);
+const railCost={breakRail:2,repairRail:2};
+const edgeName=e=>e.split('-').map(Number).map(i=>code(i)+' '+name(i)).join(' — ');
+const edgeShort=e=>e.split('-').map(Number).map(name).join('－');
+const m35Blocked=e=>af('M35')&&['23-34','33-34'].includes(e);
+function railEdges(p,mode,ops){
+ if(!railCost[mode]||!Number.isFinite(ops)||ops<railCost[mode]||S.round.stuck[p])return [];
+ return tracks.filter(e=>{
+  const ends=e.split('-').map(Number);
+  if(!ends.some(i=>has(i,p)))return false;
+  if(mode==='breakRail')return !cut(e);
+  return (!!S.brokenRails?.includes(e)||S.round.cuts.includes(e))&&!m35Blocked(e)
+ })
+}
+function validRails(s){
+ return s.brokenRails===undefined||Array.isArray(s.brokenRails)&&s.brokenRails.every(e=>tracks.includes(e))&&new Set(s.brokenRails).size===s.brokenRails.length
+}
 function placeCost(i,p,diplomatic=false){
  if(diplomatic)return (i===40)===(p===R)&&!foe(i,p)?1:2;
  if(p===R&&af('M25')&&has(i,Y))return 1;
@@ -161,7 +177,8 @@ function legalModes(p,id){
   if(d&&dip.some(i=>canPlace({p,n:4,diplomatic:true},i)))modes.push('dplace');
   if(d&&coupPairs(coup(p,dip,4)).length)modes.push('dcoup');
   if(!d&&canMobil(p,n))modes.push('mobil');
-  for(const mode of Object.keys(fieldCost))if(layoutSites(p,mode,n).length)modes.push(mode)
+  for(const mode of Object.keys(fieldCost))if(layoutSites(p,mode,n).length)modes.push(mode);
+  for(const mode of Object.keys(railCost))if(railEdges(p,mode,n).length)modes.push(mode)
  }
  if(coupPairs(coup(p,land,n)).length)modes.push('coup');
  if(!modes.some(m=>m!=='event'))modes.push('pass');
@@ -174,6 +191,12 @@ function startOps({p,id,mode,ops}){
  if(fieldCost[mode]){
   if(layoutSites(p,mode,ops).length)next(T('layout',p,{id,mode,ops}));
   else note('事件結算後已無合適地點，無法執行戰略佈局。','layout');
+  return
+ }
+ if(railCost[mode]){
+  const max=Math.floor(ops/railCost[mode]);
+  if(railEdges(p,mode,ops).length)next(T('rail',p,{id,mode,ops,n:max,used:[]}));
+  else note('事件結算後已無合適路段，無法執行鐵路行動。','rail');
   return
  }
  if(mode==='mobil')doMobil(p,ops);
@@ -346,7 +369,7 @@ function fight(t,x=roll(),y=roll(),rerolled=false){
  }
  next(msg(p,label,text,{rolls:[[p,x],[other(p),y]],battleLog:S.log.findLastIndex(l=>l.kind==='battle')}),jobs,step('afterBattle',p,{id,i}))
 }
-const interactive=['draft','layout','gain','damage','coup','battle','support','place','select','split','merge','menu','convertPick','transfer'];
+const interactive=['draft','layout','rail','gain','damage','coup','battle','support','place','select','split','merge','menu','convertPick','transfer'];
 const again=(t,i)=>t.n>1?{...t,n:t.n-1,sites:t.sites.filter(k=>k!==i),used:[...(t.used||[]),i]}:null;
 function options(t=now()){
  let {type,p,c,n,sites,optional}=t,a=[];
@@ -354,6 +377,15 @@ function options(t=now()){
  if(type==='draft'||type==='layout'){
   const sites=type==='draft'?draftSites(p):layoutSites(p,t.mode,t.ops,t.from);
   return sites.map(i=>opt(zones[zone(i)]+'・'+name(i),[],i))
+ }
+ if(type==='rail'){
+  const list=railEdges(p,t.mode,t.ops),verb=t.mode==='breakRail'?'破壞':'修復';
+  for(const e of list){
+   const nextStep=t.n>1?{...t,n:t.n-1,ops:t.ops-railCost[t.mode],used:[...(t.used||[]),e]}:null;
+   a.push(opt(verb+' '+edgeName(e),[step('railEdit',p,{mode:t.mode,e,cost:railCost[t.mode],ops:t.ops}),nextStep]))
+  }
+  if(t.used?.length)a.push(opt('結束'+verb+'鐵路'))
+  return a
  }
  if(type==='setup')return land.filter(i=>setupOK(i,t)).map(i=>opt(name(i),[],i));
  if(type==='select')a=sites.map(i=>opt(name(i),[...substitute(t.steps,'@',i),again(t,i)],i));
@@ -484,6 +516,18 @@ function perform(t){
    if(id==='L32'&&control(8)===R)next(area(0).filter(i=>i!==8&&has(i,B)).map(i=>damage(R,[i],B,2)));
    break;
   case 'land':next(gain(R,R,land.filter(i=>control(i)===R&&!star(i)),1));break;
+  case 'railEdit':{
+   const br=S.brokenRails??=[],on=t.mode==='breakRail';
+   if(on){
+    if(!br.includes(t.e))br.push(t.e);
+    note(faction(p)+'花費 '+t.cost+' OP，永久破壞鐵路 '+edgeShort(t.e)+'（阻斷鐵路遠援與機動，兩端仍直接相鄰）。','rail',{p,edge:t.e,on:true})
+   }else{
+    removeCard(br,t.e);removeCard(S.round.cuts,t.e);
+    note(faction(p)+'花費 '+t.cost+' OP，修復鐵路 '+edgeShort(t.e)+'（恢復鐵路遠援與機動）。','rail',{p,edge:t.e,on:false})
+   }
+   track('rail',t);
+   break
+  }
   default:cardStep(t)
  }
 }

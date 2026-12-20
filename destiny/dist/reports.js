@@ -48,7 +48,7 @@ function battleSheet(b){
   (b.modifiers.length?'<div class="mods">攻方修正　'+b.modifiers.join('、')+'</div>':'')+
   '<div class="verdict"><strong>'+b.tier+'　'+b.outcome+'</strong>'+(b.major?'<small>主力大戰</small>':'')+'<div>'+b.effect+'</div></div></section>'
 }
-const reportTypes={event:'事件',ops:'點數',decision:'選擇',unit:'影響力',place:'放置影響力',loss:'損失',convert:'收編',merit:'戰功',alert:'警戒',score:'計分',mobil:'動員',roll:'檢定',coup:'政變',outcome:'戰後',order:'順序'};
+const reportTypes={event:'事件',ops:'點數',decision:'選擇',unit:'影響力',place:'放置影響力',loss:'損失',convert:'收編',merit:'戰功',alert:'警戒',score:'計分',mobil:'動員',roll:'檢定',coup:'政變',outcome:'戰後',order:'順序',rail:'鐵路'};
 function reportItem(row){
  if(row.battle)return battleSheet(row.battle);
  const type=reportTypes[row.kind];

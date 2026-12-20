@@ -44,7 +44,7 @@ function diceControl(units){
 // 舊局繼續使用原牌組，避免讀檔後中途混入擴充。
 const gameDeck=e=>deck(e).filter(id=>S.expansion===8||!isExpansion(id));
 function fresh(seed){
- S={version:1,expansion:8,fields:[],pastLayouts:[],turn:1,ar:-1,board:Array.from({length:42},()=>[]),vp:0,alert:5,merit:{R:0,B:0},mob:{R:0,B:0},
+ S={version:1,expansion:8,fields:[],pastLayouts:[],brokenRails:[],turn:1,ar:-1,board:Array.from({length:42},()=>[]),vp:0,alert:5,merit:{R:0,B:0},mob:{R:0,B:0},
  hand:{R:[],B:[]},deck:[],discard:[],out:[],active:[],fired:[],diplomat:R,ready:true,log:[],q:[],heads:{},uid:0,winner:null,force:{},round:{},moved:[]};
  if(typeof Match!=='undefined')Match.begin(seed);
  S.deck=shuffle(deck('E'));
@@ -226,6 +226,7 @@ function play(p,id,mode,first=false){
  if(now()?.type==='headline'&&CARDS[id].col===Y&&era()===2)throw Error('日本已投降，黃牌只能使用點數');
  if(id==='C00'&&(now()?.type!=='turn'||current()!==p||!legalHand(now()).includes(id)||!legalModes(p,id).includes(mode)))throw Error('外交牌目前不可如此使用');
  if(fieldCost[mode]&&(now()?.type!=='turn'||current()!==p||!legalHand(now()).includes(id)||!legalModes(p,id).includes(mode)))throw Error('不合法的戰略佈局');
+ if(railCost[mode]&&(now()?.type!=='turn'||current()!==p||!legalHand(now()).includes(id)||!legalModes(p,id).includes(mode)))throw Error('不合法的鐵路行動');
  const head=now().type==='headline',n=effective(p,id),pure=S.force[p]===id||S.round.stuck[p],force=mustEvent(p,id)&&!pure;
  track('play',p,id,mode,head);
  S.round.m31Paid=false;

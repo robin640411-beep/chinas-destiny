@@ -37,7 +37,7 @@ const key='destiny.opponent.v1',phases=['內戰前期','全面抗戰','國共決
 let viewer=R,back=[],muted=false,quick=false,sorted=false,inspect=false,allowClick=true,optionList=[],snd,flashTimer,over=-1;
 const memory=k=>{try{return localStorage.getItem(k)}catch{return null}};
 let restored=false;
-try{let save=JSON.parse(memory(key));if(save?.version===1&&validAI(save.ai)&&validFields(save)&&validDiplomat(save)){S=save;restored=true}else fresh()}catch{fresh()}
+try{let save=JSON.parse(memory(key));if(save?.version===1&&validAI(save.ai)&&validFields(save)&&validRails(save)&&validDiplomat(save)){S=save;restored=true}else fresh()}catch{fresh()}
 viewer=viewSide();muted=memory('destiny.mute')==='yes';quick=memory('destiny.open')==='yes';
 function storeGame(){if(TableGuide.active)return true;Archive.save();try{localStorage.setItem(key,JSON.stringify(S));return true}catch{flash('無法自動儲存，請使用選單匯出存檔');return false}}
 function flash(s){$('#toast').textContent=s;$('#toast').classList.add('shown');clearTimeout(flashTimer);flashTimer=setTimeout(()=>$('#toast').classList.remove('shown'),2300)}
@@ -70,9 +70,16 @@ function header(){
  const side=p=>btn('status',badge(p)+'<span><strong>'+title[p]+(watching()||S.ai?.side===p?'<em class="cpuMark">AI</em>':'')+'</strong><small>戰功 '+S.merit[p]+'　動員 '+S.mob[p]+'</small></span>','country '+p);
  $('#header').innerHTML='<div class="logo"><strong>中國之命運</strong><span>1927 <em></em> 1949</span></div><div class="score">'+side(B)+'<div class="scoreTracks">'+btn('status','<div>天命國運 <b>'+(S.vp?color[leader()]+' +'+Math.abs(S.vp):'0')+'</b></div><div class="bar"><i style="left:'+Math.max(0,Math.min(100,50+2.5*S.vp))+'%"></i></div>','scale')+movementTrack()+'</div>'+side(R)+'</div><nav>'+btn('rules',icon('book')+'<span>規則</span>','navitem','遊戲規則')+btn('log',icon('log')+'<span>紀錄</span>','navitem','對局紀錄')+ib('settings','menu','遊戲選單')+'</nav>'+tableStatus()
 }
+function mobVisual(large=false){
+ const cells=mobText.map((_,i)=>{
+  const even=i>0&&i%2===0,rHere=S.mob.R===i,bHere=S.mob.B===i,both=rHere&&bHere;
+  const tokens=(rHere?'<i class="mobToken R'+(both?' stacked':'')+'" title="紅方"></i>':'')+(bHere?'<i class="mobToken B'+(both?' stacked':'')+'" title="藍方"></i>':'');
+  return '<span class="mobCell'+(even?' priv':'')+(i===0?' zero':'')+(rHere||bHere?' occupied':'')+(both?' both':'')+'"><b>'+i+'</b>'+tokens+(large&&even?'<small>特權</small>':'')+'</span>'
+ }).join('');
+ return '<span class="mobRail'+(large?' large':'')+'">'+cells+'</span>'
+}
 function movementTrack(){
- const rail=mobText.map((_,i)=>'<i class="'+(S.mob.R===i?'redHere ':'')+(S.mob.B===i?'blueHere':'')+'">'+i+'</i>').join('');
- return btn('mobility','<b>政經動員</b><span class="positions">紅 '+S.mob.R+'<br>藍 '+S.mob.B+'</span><span class="rail">'+rail+'</span>','movement','政經動員軌，紅方第 '+S.mob.R+' 格，藍方第 '+S.mob.B+' 格，查看門檻與獎勵');
+ return btn('mobility','<span class="mobTitle">政經動員</span><span class="mobSummary"><i class="mobToken R mini"></i><b>'+S.mob.R+'</b><i class="mobToken B mini"></i><b>'+S.mob.B+'</b></span>'+mobVisual(false),'movement','政經動員軌，紅方第 '+S.mob.R+' 格，藍方第 '+S.mob.B+' 格，查看門檻與獎勵');
 }
 function tableStatus(){
  const cards=S.active.map(id=>btn('see:'+id,printed(id)+'<span>'+cardName(id)+'</span>','resident',cardName(id))).join('');
@@ -84,7 +91,7 @@ function movementDetails(){
   const privilege=n%2?'':Math.min(S.mob.R,S.mob.B)>=n?'（已抵銷）':Math.max(S.mob.R,S.mob.B)>=n?'（'+(S.mob.R>S.mob.B?'紅':'藍')+'方生效）':'';
   return '<tr><td>'+n+' '+at+'</td><td>'+ops+'</td><td>≥ '+d+'</td><td>'+mobText[n]+privilege+'</td></tr>'
  }).join('');
- popup('<h2>政經動員軌</h2><p>紅方 '+S.mob.R+' 格　藍方 '+S.mob.B+' 格</p><table><tr><th>格</th><th>OP</th><th>d10</th><th>獎勵與特權</th></tr>'+rows+'</table><p>從第 0 格出發。投入足夠 OP 並擲達門檻，前進一格。對方追到同一偶數格時，該格特權抵銷。</p>','wideModal')
+ popup('<h2>政經動員軌</h2><div class="mobLegend"><span><i class="mobToken R"></i>紅方第 '+S.mob.R+' 格</span><span><i class="mobToken B"></i>藍方第 '+S.mob.B+' 格</span></div>'+mobVisual(true)+'<table><tr><th>格</th><th>OP</th><th>d10</th><th>獎勵與特權</th></tr>'+rows+'</table><p>從第 0 格出發。投入足夠 OP 並擲達門檻，前進一格。對方追到同一偶數格時，該格特權抵銷。</p>','wideModal')
 }
 function compass(){
  return '<svg class="compass" viewBox="-50 -56 100 108" fill="none" stroke="currentColor"><circle r="33"/><circle r="29"/><circle r="25" stroke-dasharray="1 3"/>'+range(0,7).map(i=>'<g transform="rotate('+i*45+') scale('+(i%2?.58:1)+')"><path d="M0 -42L-7 0H7Z" fill="#f5e7c5"/><path d="M0 -42V0H7Z" fill="currentColor"/></g>').join('')+'<circle r="5" fill="#eddaaa"/><text y="-46" text-anchor="middle" fill="currentColor" font-size="11">N</text></svg>'
@@ -194,6 +201,7 @@ function panel(){
   }else{
    if(S.last)h+=btn('card:'+S.last,icon('cards')+' '+cardName(S.last),'source');
    if(t.type==='place')h+=(!t.n&&!t.bonus.length?'<p>點數分配完畢，請確認放置影響力。</p>':'<p>剩餘 '+t.n+' Ops'+(t.bonus.length?'，另有'+t.bonus.map(k=>k===40?'蘇聯':'美國').join('、')+'外援各 1 點':'')+(t.diplomatic?'。親善且非敵控格每點 1 Ops，其餘 2 Ops。':'。敵控格每點花費 2 Ops。')+'</p>');
+   if(t.type==='rail')h+='<p>每段 2 OP，尚可'+(t.mode==='breakRail'?'永久破壞':'修復')+' <b>'+t.n+'</b> 段。限至少一端有己方骰的鐵路。只阻斷／恢復鐵路遠援與機動，不改相鄰、控制與警戒。'+(t.mode==='breakRail'?'永久保留至被修復。':'')+'</p>';
    if(t.type==='gain'||t.type==='damage')h+='<p>'+(t.type==='gain'?'放入'+color[t.c]+'骰'+(t.amount?'，每處 '+t.amount+' 點':''):'扣除指定骰點')+'，剩餘 '+t.n+(t.newDie?' 顆':t.amount?' 處':' 點')+'。</p>';
    if(t.type==='coup')h+='<p>發動骰與目標骰各擲 d10。發動方加 '+t.ops+' 點，失敗（含平手）時，'+(t.safe?'事件保護發動骰。':'發動骰整顆移除。')+'</p>'+(S.alert===2&&optionList.some(o=>star(o.site))?'<div class="warning">在 ★ 戰場政變成功將立即和平終局，失敗則警戒升至 3。</div>':'');
    if(t.type==='battle')h+='<p>選擇目標，再調集支援。'+(t.allNear?'相鄰支援自動加入。':'基礎上限 '+t.limit+' 處。')+'</p>';
@@ -236,9 +244,10 @@ function card(id,canUse=true){
  if(playable&&t.type==='headline')h=btn('play:'+id+':event','確定暗選頭條','primary wide');
  else if(playable){
   const opp=mustEvent(p,id)&&S.force[p]!==id&&!S.round.stuck[p];
-  const labels={establish:'建立戰場 · 3 OP',revoke:'移除戰場 · 2 OP',event:scoring(id)?'立即計分':'發動事件',dplace:'外交影響力 · 4',dcoup:'外交政變 · 4',mobil:'政經動員 · ≥ '+(mobil[S.mob[p]+1]?.[1]??'')};
+  const labels={establish:'建立戰場 · 3 OP',revoke:'移除戰場 · 2 OP',breakRail:'破壞鐵路 · 2 OP／段',repairRail:'修復鐵路 · 2 OP／段',event:scoring(id)?'立即計分':'發動事件',dplace:'外交影響力 · 4',dcoup:'外交政變 · 4',mobil:'政經動員 · ≥ '+(mobil[S.mob[p]+1]?.[1]??'')};
   const modes=legalModes(p,id);
   if(modes.some(m=>fieldCost[m]))h+='<p class="fieldNote">戰略佈局　每回合不限次數，變更永久保留。</p>';
+  if(modes.some(m=>railCost[m]))h+='<p class="fieldNote">鐵路破修　2 OP／段（4 OP 可選兩段），須至少一端有己骰；破壞永久保留至修復。</p>';
   h+=ongoingRules(p);
   if(opp)h+='<p>'+(c.col===Y?'日軍事件由對手決策，動員也會觸發。':'強制觸發對手事件，投入動員可免除。')+'</p>';
   if(opp)h+=btn('play:'+id+':choose','先結算事件，再選行動','primary wide');
@@ -259,7 +268,8 @@ function card(id,canUse=true){
 function locationInfo(i){
  let a=optionList.map((o,k)=>o.site===i?btn('pick:'+k,o.label,'option'):null).filter(Boolean);
  let neighbors=i<40?near[i]:projection[i];
- popup('<div class="kicker">'+(i<40?zones[zone(i)]+'戰區　'+code(i):'大國外交')+'</div><h2>'+names[i-1]+(star(i)?' ★':scoreStar(i)?' · 計分時為 ★':'')+'</h2>'+fieldDescription(i)+'<div class="bigDice">'+showDice(i)+'</div><p>'+(control(i)?title[control(i)]+'控制':'無人控制')+(i<40?'　'+(rail(i)?'鐵路':'非鐵路')+(peace(i)?'　停火中':''):'')+'</p><p>'+(i<40?'相鄰地點':'外援投射')+'　'+neighbors.map(name).join('、')+'</p>'+a.join('')+(i<=39?btn('region:'+zone(i),zones[zone(i)]+'計分　'+regionScale(zone(i),' / '),'sub wide'):''))
+ const broken=i<40?tracks.filter(e=>cut(e)&&e.split('-').includes(String(i))):[];
+ popup('<div class="kicker">'+(i<40?zones[zone(i)]+'戰區　'+code(i):'大國外交')+'</div><h2>'+names[i-1]+(star(i)?' ★':scoreStar(i)?' · 計分時為 ★':'')+'</h2>'+fieldDescription(i)+'<div class="bigDice">'+showDice(i)+'</div><p>'+(control(i)?title[control(i)]+'控制':'無人控制')+(i<40?'　'+(rail(i)?'鐵路':'非鐵路')+(peace(i)?'　停火中':''):'')+'</p><p>'+(i<40?'相鄰地點':'外援投射')+'　'+neighbors.map(name).join('、')+'</p>'+(broken.length?'<p class="warning">中斷鐵路　'+broken.map(edgeShort).join('、')+'（只阻斷鐵路遠援／機動，仍直接相鄰）</p>':'')+a.join('')+(i<=39?btn('region:'+zone(i),zones[zone(i)]+'計分　'+regionScale(zone(i),' / '),'sub wide'):''))
 }
 function status(){
  const st=zones.map((z,i)=>{let a=stats(i);return '<tr><td>'+z+'</td>'+[B,R].map(p=>'<td>'+a[p].n+' 格 '+a[p].s+'★　'+a[p].label+' <b>'+a[p].pts+'</b></td>').join('')+'</tr>'}).join('');
@@ -273,6 +283,7 @@ function expansionGallery(){
 }
 function changelog(){
  const items=[
+  ['規則與介面','永久破壞／修復鐵路 ＆ 不對稱進階 AI v5.5 ＆ 圖形標記翻新','① 新增「破壞／修復鐵路」行動（2 OP／段、4 OP 可操作兩段；限至少一端有己方骰的鐵路，不限控制權與停火區、不改警戒；破壞永久保留至被修復或 L43 全清；只阻斷鐵路遠援與機動，兩端仍直接相鄰；M35 鎖定路段須由 L43 解除）。② 紅藍不對稱進階 AI v5.5：紅方專攻幹線咽喉破襲、非鐵路根據地與 T4 受降前清黃／卡位，藍方偏重搶修主力走廊；取消 v5.3 對負面藍牌重複扣分的雙重懲罰並修正持計分牌誤打 M19／M29 自鎖問題（100 局進階對戰紅方勝率由 36% 提升至 47%）。③ 全面導入 5 款復古琺瑯圖形標記：實體戰場（中立交劍金星徽）、已移除戰場（碎星禁行徽，不再使用 ＋／× 文字）、破壞鐵路（斷軌閃電徽）與紅藍政經動員籌碼，並翻新政經動員軌版面。④ 規則書第 1、2、4 頁牌數統一修正為 128 張（1＋38＋41＋48），第 4、8 頁補齊鐵路破修條文。'],
   ['AI 更新','進階紅方 AI 修正 v5.3','進階難度的紅方不再發動勝率過低的政變；國運落後時，不在警戒 3 以下自己在 ★ 戰場政變壓低警戒、送藍方和平勝利；會優先用動員壓制藍方強制事件；也較少把影響力堆在沒有威脅的後方。藍方與入門、標準難度不變。'],
   ['規則與 AI','藍白同陣營 ＆ 抗戰中期禁國共互政變 ＆ AI 修正 v5.2','① 藍白同陣營：任何回合藍方皆不可對白骰發動聯合會戰或政變（紅方不限，歷史卡牌事件照牌面執行）；② 三時期政變目標明確化：前期紅對藍／白／黃、藍對紅／黃；抗戰中期（T3–4）國共共同抗戰禁止紅藍互相政變（紅僅對黃／白，藍只能對日軍黃骰）；決戰後期（T5–7）日軍已投降無黃骰，紅對藍／白、藍只能對紅骰；③ 修正 AI 操控 E26 選單與 E14／M22 滲透政變目標估值。'],
   ['AI 更新','進階 AI 動態浮動評分與出牌順序前瞻 v5','進階 AI 不再使用固定卡牌常數，每次決策皆依當下盤面控制、天命國運逼近 20 VP 程度、大局警戒停戰臨界、剩餘回合與己方手牌即時重算全牌庫 128 張牌的行動與事件分數，並透過二步出牌順序前瞻（A → B 對比 B → A）自動規劃前置開鎖（如先打外交影響力開鎖東北民主聯軍、先打江浙財閥開鎖五次圍剿）與「先結算優勢計分牌、再處理強制負面事件」。全程嚴格遵守零隱藏資訊作弊與零預擲亂數。可在「對戰資訊」按 v5 版本篩選。'],
@@ -297,7 +308,7 @@ function rules(){
  popup('<h2>遊戲規則</h2><div class="tuEntry">'+btn('demo','實戰教學','primary')+btn('teach','圖文與練習','sub')+(live&&lobby.hidden?btn('demo:here','教我這一步','sub'):'')+'</div><div class="modegrid">'+btn('expansion','新增八張事件牌','option')+btn('changelog','目前更新說明','option')+'</div><h3>永久戰場佈局</h3><p>新局有 13 個固定戰場。紅、藍、紅、藍各選一處一般格，已選戰區立即鎖定。開局選點不需己骰，不耗牌，不改變控制。四枚選完共 17 格，接著才部署影響力。</p><p>戰略佈局不限次數，各戰區的戰場星數增減亦無每回合限制，每次行動用一張牌。花 3 OP 建立戰場、2 OP 移除戰場，或 4 OP 執行戰略轉移。變更永久生效，直到再次改變。限有己方骰的中國地點，停火區也能佈局。剩餘點數放棄，強制事件照常結算。</p><p>戰略轉移把一處戰場移至一處一般格，兩地都須有己方骰，影響力不動。可以同區或跨區，移出與移入同時生效。</p><p>新狀態立即影響政變、會戰、事件及所有戰區計分，包含後期華東全控勝利。佈局本身不計分，也不解除停火。</p><p>沒有實體戰場的戰區只計在場分，暫停事件星號加分、支配、全面控制與華東直勝。重建戰場後恢復一般計分。</p><p>新局共 128 張牌，採正式規則 120 張＋8 張擴充。第 3、4 回合國共禁止互相政變，包含外交格。會戰與政變對象依第 5、6、8 頁判定。</p><p>紅先藍後。AI 對戰時，你只操作自己一方。AI 會自動處理它的行動和事件，打開視窗可暫停，手牌列可調整速度。兩個 AI 互戰時，每次切換操作者前都會等待你的確認。觀戰席可檢視公開出牌，按下加速也會保留換邊確認。同機雙人則在換手時遮牌。點選地點下令，用地圖上的眼睛切換檢視模式。地圖可拖曳、滾輪或雙指縮放，按百分比可直接選倍率。點地圖的四個計分框，可查看即時計分試算。</p><div class="modegrid">'+btn('page:1','正式規則書 · 8 頁','option')+btn('board','原始版圖','option')+'</div><p><a href="'+assetUrl('assets/aid.pdf')+'" target="_blank">開啟完整玩家速查表 PDF</a></p>'+[
  ['部署與控制','紅方 7 點。非鐵路及南昌可集中，鐵路最多 3 處、各 1 點。藍方 6 點。華東與華中須有藍骰或與之相鄰，華北與東北最多 2 處、各 1 點，避開日軍控制。台灣和外交格不開放部署。每格最多 3 骰，顆數嚴格領先即控制。白骰不控制。己方骰全滿 6 才可增加新骰。'],
  ['七回合與出牌','前、中、後期依序補到 8、9、10 張。每回合先暗選頭條，按印製點數由高至低結算事件，計分牌最後，同點紅先。再輪流各出 6、7、8 張。計分牌留到回合末會直接落敗，最後行動輪因事件抽入且再無出牌機會者除外。對手牌使用點數時也會發動對方事件。黃牌選擇由未出牌者決定，受降後只能用點數。卡面優先於通則。'],
- ['五種點數行動','除上述戰略佈局外，還有放置影響力、政變、會戰與動員。一張牌只做一種行動。放置影響力限已有己骰或相鄰地點，敵控每點 2 Ops，解除控制後恢復 1 Ops。政變指定同格兩骰（藍白同陣營，藍方全期不可對白骰政變：前期紅對藍白黃、藍對紅黃；中期共同抗戰禁紅藍互政變，紅對黃白、藍僅對黃；後期已無黃骰，紅對藍白、藍僅對紅），各擲 d10 加骰點，發動方再加 Ops，嚴格勝出才收編。失敗（含平手）撤除發動骰，事件保護則保留。失敗不送 VP。★ 戰場政變成功使警戒 −1，失敗（含平手）使警戒 ＋1。動員依格數檢定，可壓制對方事件，黃牌除外。'],
+ ['五種點數行動','除上述戰略佈局外，還有放置影響力、政變、會戰與動員，另可破壞／修復鐵路（每段 2 OP，4 OP 可選兩段；須至少一端有己骰；破壞永久保留至修復或 L43 搶修，只阻斷鐵路遠援與機動，兩端仍直接相鄰且不改控制與警戒）。一張牌只做一種行動。放置影響力限已有己骰或相鄰地點，敵控每點 2 Ops，解除控制後恢復 1 Ops。政變指定同格兩骰（藍白同陣營，藍方全期不可對白骰政變：前期紅對藍白黃、藍對紅黃；中期共同抗戰禁紅藍互政變，紅對黃白、藍僅對黃；後期已無黃骰，紅對藍白、藍僅對紅），各擲 d10 加骰點，發動方再加 Ops，嚴格勝出才收編。失敗（含平手）撤除發動骰，事件保護則保留。失敗不送 VP。★ 戰場政變成功使警戒 −1，失敗（含平手）使警戒 ＋1。動員依格數檢定，可壓制對方事件，黃牌除外。'],
  ['會戰與支援','前期禁打黃骰，中期只能打黃骰；藍白同陣營，任何回合藍方皆不可攻打白骰（紅方於前、後期可攻打獨立白骰）。戰場同格自動參戰，每點 Ops 最多增加一處相鄰或鐵路遠援。敵控鎖死支援並切斷鐵路。守方僅有相鄰協防，白骰只協助同格藍方。0 Ops 可同格單挑。雙方各擲 d10（0 就是零）加戰力。三倍收編，兩倍擊潰，未達兩倍各受 1 點傷，雙方皆達 10 則各受 2 點傷。'],
  ['大局警戒與停火',alertRule+'警戒 4、3、2 依序追加華東、華北、東北停火。停火區禁止主動會戰與政變，仍可放置影響力或執行事件。'],
  ['外交與勝利','外交牌由紅方開局另持，轉交後也不占手牌。可用 4 點經營外交格，或以 4 至 6 點行動。額外影響力點數限投射地點。打出後交給對手，下回合翻正。任何時期警戒降至 1 都立即和平終局，國運領先者勝，平手看外交牌。國運達 20 或後期華東計分牌全控立即勝。第七回合末若尚未分出勝負，四區依序計分，外交牌加 1，平手紅勝。'],
@@ -305,7 +316,7 @@ function rules(){
  ].map(([l,s])=>'<details><summary>'+l+'</summary><p>'+s+'</p></details>').join('')+btn('legend','版圖圖例','sub wide'),'wideModal')
 }
 function legend(){
- popup('<h2>版圖圖例</h2><p>★ 戰場格　● 一般格　蘇／美 外援投射點</p><p>帶底線的星號為開局自選。與開局相比，＋ 為新增戰場，× 為已移除戰場。佈局跨回合保留，標記不代表控制權。</p><p>黑白枕木為鐵路，深色線為陸路，紅虛線連接戰區，藍線跨江或跨海。中斷鐵路以紅色短線標示。</p><div class="keydice">'+[R,B,W,Y].map(c=>'<div>'+die(c,4)+title[c]+'</div>').join('')+'</div><p>圓點顏色代表控制方，深色代表無人控制。小金點標出地點在底圖上的位置，細線連到錯開的地名。點選各區計分框查看得分條件。淺金色外圈為可操作的地點。</p>'+btn('inspect',inspect?'返回下令':'檢視地點','primary wide'))
+ popup('<h2>版圖圖例</h2><div class="keyMarkers"><span><i class="mk starKey lg"></i>實體戰場（交劍金星徽）</span><span><i class="mk offKey lg"></i>已移除戰場（空心碎星）</span><span><i class="mk cutKey lg"></i>鐵路破壞／中斷</span></div><p>開局自選戰場與戰略佈局皆以圖形徽記顯示，不再使用 ＋／× 符號。控制權由圓徽外圈顏色與地點骰子顏色決定，佈局跨回合永久保留。</p><p>黑白枕木為鐵路，紅虛線加斷軌徽記表示鐵路中斷（僅阻斷鐵路遠援／機動，兩端仍直接相鄰）。深色線為陸路，紅虛線為跨區線，藍線為跨江或跨海。</p><div class="keydice">'+[R,B,W,Y].map(c=>'<div>'+die(c,4)+title[c]+'</div>').join('')+'</div><p>小金點標出地點在底圖上的位置，細線連到錯開的地名。點選各區計分框查看得分條件。淺金色外圈為可操作的地點。</p>'+btn('inspect',inspect?'返回下令':'檢視地點','primary wide'))
 }
 function settings(){
  popup('<h2>遊戲選單</h2><p>'+(watching()?watchCaption():S.ai?'你執'+faction(viewer)+'，對手為'+levels[S.ai.level]+' AI':'同機雙人')+'　·　第 '+S.turn+' 回合　·　'+phaseName()+'</p><p>每次操作後自動儲存於此瀏覽器。換裝置可匯出存檔，檔案含雙方手牌。</p><div class="modegrid">'+btn('save',icon('save')+'儲存進度','option')+btn('export','匯出存檔','option')+btn('import','匯入存檔','option')+btn('sound',icon(muted?'mute':'sound')+(muted?'開啟音效':'靜音'),'option')+(S.ai?speedButton('option'):btn('quick',quick?'開啟換手遮牌':'關閉換手遮牌','option'))+btn('full',icon('expand')+'全螢幕','option')+btn('log','對局紀錄','option')+btn('info','對戰資訊','option')+btn('status','戰局總覽','option')+btn('catalog','卡牌圖鑑','option')+btn('expansion','新增卡牌','option')+btn('changelog','更新說明','option')+btn('restart','新局與選邊','option')+'</div>'+btn('watchSetup',icon('eye')+'新局 · AI 對 AI 觀戰','sub wide watchNew')+btn('sim',icon('speed')+'快速模擬與勝率','sub wide watchNew'))
@@ -414,7 +425,7 @@ document.addEventListener('change',async e=>{
   if(!validAI(obj.ai)||obj.version!==1||!Array.isArray(obj.board)||!Array.isArray(obj.q)||!Array.isArray(obj.log)||!range(1,7).includes(obj.turn)||!obj.hand||(!obj.winner&&!obj.q.length))throw Error();
   for(let a of [obj.hand.R,obj.hand.B,obj.deck,obj.active,obj.discard,obj.out])if(!Array.isArray(a)||!a.every(id=>Object.hasOwn(CARDS,id)))throw Error();
   S=obj;for(const i of all)if(!Array.isArray(dice(i))||dice(i).length>3||dice(i).some(d=>!Object.hasOwn(maxDice,d.c)||!range(1,6).includes(d.n)))throw Error();
-  if(!validFields(S)||!validDiplomat(S))throw Error();validateStateStrings(S);if(!S.winner){if(S.match&&!Insights.valid(S.match))throw Error();Match.resume()}else delete S.match;viewer=viewSide();pausedAI=false;aiFocus=0;back=[];inspect=false;resetView(true);
+  if(!validFields(S)||!validRails(S)||!validDiplomat(S))throw Error();validateStateStrings(S);if(!S.winner){if(S.match&&!Insights.valid(S.match))throw Error();Match.resume()}else delete S.match;viewer=viewSide();pausedAI=false;aiFocus=0;back=[];inspect=false;resetView(true);
   render();leaveLobby();storeGame();if(!S.ai&&!quick&&!S.winner)hideFor(viewer)
  }catch{S=old;viewer=viewSide();if(live)render();popup('<h2>無法讀取這份存檔</h2><p>請選擇遊戲匯出的 JSON 檔。</p>'+btn('import','重新選擇','primary wide'))}
 });

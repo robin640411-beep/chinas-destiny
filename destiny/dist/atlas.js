@@ -28,7 +28,7 @@ function node(i,eligible){
  const blocked=eligible.size&&!active&&!inspect,sel=cpuTurn()&&aiFocus===i||now()?.a?.includes?.(i)||now()?.i===i||now()?.mode==='shiftField'&&now().from===i||now()?.used?.includes?.(i);
  const pos=coords[i-1];
  const change=star(i)!==initialStar(i)?fieldChange(i):null,picked=S.fields?.some(f=>f.i===i);
- const marker=foreign?(i===40?'蘇':'美'):hit?'★':'';
+ const marker=foreign?(i===40?'蘇':'美'):'';
  const desc=nodeText(i)+'　'+dice(i).map(d=>color[d.c]+d.n).join(' ');
  return '<button data-act="site:'+i+'" aria-label="'+desc+'" style="'+pt(pos)+'" class="node '+(foreign?'foreign ':'')+(hit?'star ':'')+(picked?'chosenField ':'')+(change?(change.on?'newField ':'offField '):'')+(c||'neutral')+(active?' eligible':'')+(blocked?' blocked':'')+(sel?' selected':'')+'">'+
   '<span class="pin">'+marker+'</span><span class="place">'+name(i)+(a?'<small class="partner x'+a+'">'+(a===40?'蘇':'美')+'</small>':'')+'</span>'+
@@ -39,6 +39,15 @@ function graph(){
  const base=links.map(e=>line(e,'under')).join(''),front=links.map(e=>cut(e)?line(e,'cut'):tracks.includes(e)?line(e,'train')+line(e,'tie'):line(e,sea.includes(e)?'sea':river.includes(e)?'river':zone(+e.split('-')[0])!==zone(+e.split('-')[1])?'cross':'road')).join('');
  const anchors=coords.map(([x,y],j)=>'<g><line class="leader" x1="'+x+'" y1="'+y+'" x2="'+x+'" y2="'+y+'"/><circle class="geo" data-geo="'+(j+1)+'" cx="'+x+'" cy="'+y+'" r="4.2"/></g>').join('');
  return '<svg class="lines" viewBox="0 0 1248 832" preserveAspectRatio="none" aria-hidden="true">'+base+front+anchors+'</svg>'
+}
+function brokenRailMarkers(){
+ const list=tracks.filter(cut);
+ if(!list.length)return '';
+ return '<div class="railBreaks">'+list.map(e=>{
+  const [a,b]=e.split('-').map(Number),[x1,y1]=coords[a-1],[x2,y2]=coords[b-1];
+  const why=m35Blocked(e)?'M35 黃河決堤封鎖':S.brokenRails?.includes(e)?'永久破壞':'本回合中斷';
+  return '<span class="railBreak" style="left:'+(x1+x2)/2/world.w*100+'%;top:'+(y1+y2)/2/world.h*100+'%" title="'+edgeShort(e)+'（'+why+'）" aria-label="'+edgeShort(e)+' '+why+'"></span>'
+ }).join('')+'</div>'
 }
 const regionScale=(z,sep)=>fieldCount(z)?thresholds[z].join(sep):'只計在場 '+thresholds[z][0];
 function regionPin(z){
@@ -70,9 +79,9 @@ function regionInfo(z){
 }
 function mapView(){
  const eligible=new Set(optionList.map(o=>o.site).filter(Boolean));
- $('#map').innerHTML=graph()+compass()+all.map(i=>node(i,eligible)).join('')+zones.map((_,z)=>regionPin(z)).join('')+'<span class="ocean">東　海</span>';
+ $('#map').innerHTML=graph()+brokenRailMarkers()+compass()+all.map(i=>node(i,eligible)).join('')+zones.map((_,z)=>regionPin(z)).join('')+'<span class="ocean">東　海</span>';
  $('#tools').innerHTML=ib('out','minus','縮小')+btn('scale','100%','zoomRead','設定縮放比例')+ib('in','plus','放大')+ib('fit','fit','顯示全圖')+ib('jump','target','戰區定位')+btn('inspect',icon(inspect?'target':'eye'),'iconbtn '+(inspect?'on':''),inspect?'返回下令':'檢視地點')+ib('bigMap',document.body.classList.contains('bigMap')?'close':'expand',document.body.classList.contains('bigMap')?'返回牌桌':'展開地圖');
- $('#legend').innerHTML=btn('legend','<span class="gold">★</span> 戰場 <i class="railkey"></i> 鐵路 <i class="roadkey"></i> 陸路 <i class="seakey"></i> 水路 '+icon('info'),'mapkey');
+ $('#legend').innerHTML=btn('legend','<i class="mk starKey"></i> 戰場 <i class="mk offKey"></i> 移除 <i class="railkey"></i> 鐵路 <i class="mk cutKey"></i> 斷軌 <i class="roadkey"></i> 陸路 <i class="seakey"></i> 水路 '+icon('info'),'mapkey');
  resize()
 }
 function placeLabels(map,font,compact){

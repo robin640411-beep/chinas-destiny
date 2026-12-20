@@ -1,7 +1,7 @@
 'use strict';
 // 一局一份記錄。規則與 AI 共用牌局內的亂數狀態，統計不取用遊戲亂數。
 const Match=(()=>{
- const rules='128・正式規則 120 張＋8 張擴充・受降與留牌修訂',ai='浮動評分與牌序 v5.3（紅方修正）',version=1;
+ const rules='128・正式規則 120 張＋8 張擴充・受降與留牌修訂＋鐵路破修',ai='浮動評分與牌序 v5.5（鐵路破修調校＋紅藍不對稱）',version=1;
  const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
  function begin(seed,partial=false){
   seed??=crypto.getRandomValues(new Uint32Array(1))[0];
@@ -47,7 +47,7 @@ const Match=(()=>{
  function signature(){
   const r=S.round;
   const str=JSON.stringify([S.vp,S.alert,S.merit,S.mob,S.active,S.diplomat,S.ready,S.force,
-   S.hand.R.length,S.hand.B.length,r.layout.length,r.cuts,r.penalty,r.extra,r.noPlace,r.noBattle,r.trench,r.open,r.lock,r.stuck,r.noWhite,r.bonus,r.land,r.air,r.german,
+   S.hand.R.length,S.hand.B.length,r.layout.length,r.cuts,S.brokenRails,r.penalty,r.extra,r.noPlace,r.noBattle,r.trench,r.open,r.lock,r.stuck,r.noWhite,r.bonus,r.land,r.air,r.german,
    all.map(i=>dice(i).map(d=>d.c+d.n).join('')).join('.')])
   let hash=0;
   for(let i=0;i<str.length;i++)hash=Math.imul(hash,31)+str.charCodeAt(i)|0;
@@ -113,6 +113,11 @@ const Match=(()=>{
  const audits=new WeakMap();
  const hooks={
   begin,step:noteStep,snapshot,edit,
+  rail(t){
+   const m=S.match;
+   audits.get(m)?.event('rail',{p:t.p,edge:t.e,on:t.mode==='breakRail',cost:t.cost,brokenRails:[...(S.brokenRails||[])]});
+   if(m.pending&&['breakRail','repairRail'].includes(m.moves.at(-1)[2]))m.moves.at(-1)[4]+=t.cost
+  },
   draw(p,id){S.match.draws.push([id,p,S.turn])},
   vp(p,n,why){audits.get(S.match)?.event("vp",{p,n,why,vp:S.vp});const m=S.match;m.low=Math.min(m.low,S.vp);m.high=Math.max(m.high,S.vp)},
   play(p,id,mode,head){const m=S.match;m.mode=mode;m.playId=id;m.plays.push([id,p,head?'head':mode,S.turn,S.ar]);if(!head)m.actions++},

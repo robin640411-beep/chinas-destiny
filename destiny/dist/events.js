@@ -133,7 +133,7 @@ function effects(id,p,source,head){
  case 'L40':return [handMenu(p,'從棄牌堆重啟事件',S.discard.filter(k=>!scoring(k)&&k!=='L40'),k=>[op('replay',{id:k})])];
  case 'L41':return [major([opt('地方割據',[drop(unique([...ordinary,18,31,39,20,13]),3,W)]),...(p===R&&coupPairs({p,sites:land,target:W,ignore:true}).length?[opt('策反軍閥',[mission(land,2,{target:W,safe:true})])]:[])])];
  case 'L42':if(p===B){S.diplomat=B;S.ready=true;note('藍方取得外交牌，可立即使用。');return [put(p,41,B,1)]}return control(26)===R||S.vp>0?[damage(p,[41],B,2),points(p,2)]:[];
- case 'L43':r.cuts=[];cancel('M35');note('解除鐵路中斷。');return [at(controlled(p).filter(rail),[op('railMove',{i:'@'})])];
+ case 'L43':r.cuts=[];S.brokenRails=[];cancel('M35');note('解除所有鐵路中斷與永久破壞。');return [at(controlled(p).filter(rail),[op('railMove',{i:'@'})])];
  case 'L44':return [major([opt('隨機棄掉對手一張牌',[step('random',q)]),opt('合併對手骰子',[merge(p,land,q,1,{max:5})])])];
  case 'L45':return [intel(),mission(land,1,{optional:true})];
  default:throw Error('未登錄 '+id)
@@ -205,7 +205,7 @@ function cardStep(t){
  default:throw Error(op)
  }
 }
-const modeNames={establish:'建立戰場 · 3 OP',revoke:'移除戰場 · 2 OP',shiftField:'戰略轉移 · 4 OP',place:'放置影響力',battle:'聯合會戰',coup:'政變',mobil:'政經動員',event:'發動事件',dplace:'外交影響力',dcoup:'外交政變',pass:'放棄無法使用的點數'};
+const modeNames={establish:'建立戰場 · 3 OP',revoke:'移除戰場 · 2 OP',shiftField:'戰略轉移 · 4 OP',breakRail:'破壞鐵路 · 2 OP／段',repairRail:'修復鐵路 · 2 OP／段',place:'放置影響力',battle:'聯合會戰',coup:'政變',mobil:'政經動員',event:'發動事件',dplace:'外交影響力',dcoup:'外交政變',pass:'放棄無法使用的點數'};
 
 // 戰略佈局擴充。事件變更同樣受封鎖和駐場保護。
 const expansionIds=['E37','E38','M39','M40','M41','L46','L47','L48'];

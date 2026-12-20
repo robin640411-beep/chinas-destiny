@@ -83,7 +83,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
   const sign=c=>c===p?1:c===q?-1:0;
   const before=postSurrenderOwner(i),after=postSurrenderOwner(i,addC,remC,clearY);
   if(before===after)return 0;
-  const w=horizon*(S.turn===4?.64+.36*(Math.max(0,S.ar)/maxAR()):.3);
+  const w=horizon*(S.turn===4?.64+.36*(Math.max(0,S.ar)/maxAR()):.3)*(redHard?1.35:1);
   return (sign(after)-sign(before))*w*(.68+(scoreStar(i)?.62:0)+(crossRail.has(i)?.2:0))
  }
  function severBonus(i,after){
@@ -152,6 +152,11 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
     const front=hostile||tension>0;
     if(front)plus+=Math.min(.42,tension*.16)+(rail(i)&&crossRail.has(i)&&power(i,p)<4?.22:0);
     else plus-=.18*horizon+(redHard?.5:0)
+   }
+   if(redHard&&era()<=1){
+    // 進階紅方偏重非鐵路根據地與關鍵鐵路咽喉，避免在華東鐵路網正面硬耗。
+    if(!rail(i)&&i!==30&&who(i)!==B)plus+=.38;
+    if([16,23,33,35,12,14].includes(i)&&has(i,B))plus+=.28
    }
    if(!safeLead&&S.alert<=3&&star(i)&&hostile&&who(i)!==p)plus-=1.2;
    // 戰略佈局潛伏佈子：在未受保護的敵控戰場植入第一顆己骰，取得後續撤星或轉移權。
@@ -260,7 +265,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
   const failAlert=!star(i)||S.alert>=5?0:(ahead?-1.1:1.45)*(S.alert===2?2.4:1)*importance;
   let redFix=0;
   if(redHard){
-   if(chance<.55)redFix-=(.55-chance)*(safe?4:9);
+   if(chance<.5)redFix-=(.5-chance)*(safe?3:5.5);
    if(star(i)&&!ahead&&S.alert<=3)redFix-=chance*(S.alert<=2?40:3);
   }
   return chance*(gain+winAlert)+(1-chance)*((safe?0:harm(i,a,6))+failAlert-loss)+(u.optional||hard?0:.25)-2.45*front+redFix
@@ -1006,9 +1011,62 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
   if(!safeLead&&S.alert===2&&!peace(to)&&has(to,q)&&!peace(from)&&has(from,q))combined=Math.min(combined,-30);
   return combined
  }
+ function railReachScore(side){
+  // 依鐵路連通分量一次計算各段遠援價值，避免對每條候選邊重複執行 28 次 BFS。
+  const seen=new Set(),opp=other(side);let total=0;
+  for(const start of land){
+   if(!rail(start)||seen.has(start)||foe(start,side))continue;
+   const comp=[start];seen.add(start);
+   for(let idx=0;idx<comp.length;idx++){
+    const a=comp[idx];
+    for(const b of railNear[a]){
+     if(!seen.has(b)&&!cut(edge(a,b))&&!foe(b,side)){seen.add(b);comp.push(b)}
+    }
+   }
+   if(comp.length<2)continue;
+   let pwr=0,threats=0,starThreats=0;
+   for(const i of comp){
+    pwr+=power(i,side);
+    if(has(i,opp)&&!peace(i)){threats++;if(star(i))starThreats++}
+   }
+   if(pwr>0&&threats>0)total+=Math.min(28,pwr)*(threats*.55+starThreats*.85)
+  }
+  return total
+ }
+ function railEdgeValue(e,mode){
+  return cached('rail:'+mode+':'+e,()=>{
+   const on=mode==='breakRail',br=S.brokenRails??=[],cuts=S.round.cuts;
+   const hadBr=br.includes(e),hadCut=cuts.includes(e);
+   const baseOpp=cached('railbase:'+q,()=>railReachScore(q));
+   const baseOwn=cached('railbase:'+p,()=>railReachScore(p));
+   if(on){if(!hadBr)br.push(e)}else{removeCard(br,e);removeCard(cuts,e)}
+   const afterOpp=railReachScore(q),afterOwn=railReachScore(p);
+   if(on){if(!hadBr)removeCard(br,e)}else{if(hadBr)br.push(e);if(hadCut)cuts.push(e)}
+   const [a,b]=e.split('-').map(Number);
+   const oppLoss=baseOpp-afterOpp,ownGain=afterOwn-baseOwn;
+   const net=on?(oppLoss-(baseOwn-afterOwn)):(ownGain-(afterOpp-baseOpp));
+   const choke=([13,14,16,20,23,25,26,27,33,35].includes(a)||[13,14,16,20,23,25,26,27,33,35].includes(b))?1:0;
+   const crowd=on?Math.max(0,br.length-1)*1.1:0;
+   if(redHard){
+    return on?net*.045+(oppLoss>8&&choke?.65:0)-2.15-crowd:net*.035-2.6
+   }
+   if(hard&&p===B){
+    return on?net*.025-2.75-crowd:net*.04+(ownGain>8&&choke?.5:0)-2.05
+   }
+   return net*.03-2.2
+  })
+ }
  function actionValue(mode,n,id){
   return cached('act'+mode+n+(id==='C00'),()=>{
    switch(mode){
+    case 'breakRail':case 'repairRail':{
+     const list=railEdges(p,mode,n);if(!list.length)return -100;
+     const vals=list.map(e=>railEdgeValue(e,mode)).sort((x,y)=>y-x);
+     const count=Math.floor(n/railCost[mode]);
+     const gained=vals.slice(0,count).filter((v,k)=>k===0||v>0);
+     const waste=n-railCost[mode]*Math.max(1,gained.length);
+     return sum(gained)-.55*waste
+    }
     case 'shiftField':{
      const sources=layoutSites(p,mode,n);
      return Math.max(-100,...sources.map(i=>shiftValue(i)))-.32*(n-layoutCost(mode,p))-.4+(p===R&&af('L47')?.45:0)
@@ -1017,7 +1075,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
      const sites=layoutSites(p,mode,n);
      return Math.max(-100,...sites.map(i=>fieldValue(i,mode)))-.32*(n-fieldCost[mode])
     }
-    case 'battle':return missionValue(battle(p,land,n,id==='C00'?id:''))*1.12;
+    case 'battle':return missionValue(battle(p,land,n,id==='C00'?id:''))*(redHard&&S.merit[R]<3?1.28:1.12);
     case 'coup':case 'dcoup':return missionValue(coup(p,mode==='coup'?land:dip,n));
     case 'mobil':{
      let g=S.mob[p]+1,m=mobil[g],pts=m[S.mob[q]<g?2:3]??0;
@@ -1041,7 +1099,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
      const urgentPlace=mode==='dplace'&&hard||held.some(k=>region(k)===scored[0].z)||seenScore(scored[0].z)||S.turn>=6||scored[0].z===2&&S.turn>=5;
      const peakScale=mode==='dplace'&&hard?.62:.38*horizon;
      const peak=Math.min(4,scored[0].v)+(urgentPlace?Math.min(4.5,Math.max(0,scored[0].v-4)*peakScale):0);
-     return .68*budget+peak*.56+(S.turn===7?.46:0)
+     return .68*budget+peak*.56+(S.turn===7?.46:0)+(redHard?.3:0)
     }
     default:return -2
    }
@@ -1113,10 +1171,8 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
      if(saveShanghai)v=fieldValue(27,mode)+Math.min(3,-event);
      else if(v<500&&forced&&(mode!=='mobil'||c===Y))v+=event*(easy?.45:hard?.96:.82);
      if(mode==='mobil'&&forced&&c===q)v+=Math.min(6.4,Math.max(.32,-event*(.35+.26*horizon)));
-     if(redHard&&forced&&c===q&&v<500){
-      if(mode==='mobil')v+=Math.min(3,Math.max(0,-event*.45));
-      else if(event<0)v+=event*.3
-     }
+     if(redHard&&forced&&c===q&&v<500&&mode==='mobil')v+=Math.min(1.5,Math.max(0,-event*.2));
+     if(hard&&!head&&due.length>0&&forced&&id===(p===R?'M19':'M29')&&mode!=='mobil')v-=left<=due.length+2?1800:24;
      if(horizon&&mode==='mobil'&&mobLeft===1&&mobToxic.length&&c!==q&&v<500)v-=2.35*horizon;
      if(id==='C00'&&v<500){
       v-=S.turn===7?3.7:S.turn===6?1.04+.95*horizon:1.04;
@@ -1204,6 +1260,8 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
         drainDeterministic()
        }else if(fieldCost[mode]&&layoutSites(p,mode,n).length){
         next(T('layout',p,{id,mode,ops:n}));drainDeterministic()
+       }else if(railCost[mode]&&railEdges(p,mode,n).length){
+        next(T('rail',p,{id,mode,ops:n,n:Math.floor(n/railCost[mode]),used:[]}));drainDeterministic()
        }
        if(!S.winner&&forced&&(mode!=='mobil'||c===Y)&&!unsafeSeq(id,q)){
         S.fired.push(id);
@@ -1461,7 +1519,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
    const failAlert=!star(i)||S.alert>=5?0:(ahead?-1.1:1.45)*(S.alert===2?2.4:1)*importance;
    let redFix=0;
    if(redHard){
-    if(chance<.55)redFix-=(.55-chance)*(k.safe?4:9);
+    if(chance<.5)redFix-=(.5-chance)*(k.safe?3:5.5);
     if(star(i)&&!ahead&&S.alert<=3)redFix-=chance*(S.alert<=2?40:3);
    }
    return chance*(gain+winAlert)+(1-chance)*((k.safe?0:-attN*.7)+failAlert-loss)-2.45*front+redFix
@@ -1531,6 +1589,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
    if(score!==undefined)return score
   }
   if(t.type==='menu')return menuValue(o);
+  if(t.type==='rail')return j?.op==='railEdit'?railEdgeValue(j.e,j.mode):0;
   if(!i)return 0;
   switch(t.type){
    case 'draft':return fieldValue(i,'draft');
