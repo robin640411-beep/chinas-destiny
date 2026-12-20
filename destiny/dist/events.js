@@ -99,9 +99,9 @@ function effects(id,p,source,head){
  }
  case 'L06':return [rally([26,27,37,30].filter(i=>control(i)!==R),2,4)];
  case 'L07':return count(40,R)>=2?[put(p,8,B,2)]:[put(p,6,B,2,true),put(p,4,B,2,true)];
- case 'L08':return [put(p,41,B,1),each(projection[41].filter(i=>control(i)!==R),2),bonus(p,[41])];
+ case 'L08':return [put(p,41,B,1),each(projection[41].filter(i=>control(i)!==R),2),bonus(p,[41,26])];
  case 'L10':return ownAt(B,[31,18]).length?[add(ownAt(B,[31,18]),2),war([19],2,{mod:2,local:true})]:[];
- case 'L11':return [add([30,29],2),points(B,1)];
+ case 'L11':return [add([30,29],2)];
  case 'L12':r.extra[B]=true;note(faction(B)+'取得本回合額外行動輪。');return [each([13,14,21,26,27].filter(i=>control(i)!==R),3)];
  case 'L13':return [spread([8,6,5],3,p,{after:[split(p,'used')]}),major([opt('東北會戰',[war(NE,3)]),opt('東北政變',[mission(NE,1)]),opt('結束事件')])];
  case 'L14':return [alarm(-1,2),block(true)];

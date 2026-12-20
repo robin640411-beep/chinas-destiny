@@ -360,7 +360,7 @@ function fight(t,x=roll(),y=roll(),rerolled=false){
  record.effect=text.trim();track('fight',t,record,res,f);
  note(brief+units+calc+text,'battle',{p,battle:record});
  text=calc+record.tier+'。'+text;
- if(res>0){merit(p);if(id==='E20'&&res===2||id==='M15')vp(p,1);if(id==='L33')vp(p,2)}
+ if(res>0){merit(p);if(id==='E20'&&res===2||id==='M15')vp(p,1);if(id==='L33'||id==='L34')vp(p,2)}
  if(res<0)merit(vs);
  if(id==='L17'&&res<=0)vp(B,-1);
  if(raises&&!S.winner){
@@ -513,7 +513,7 @@ function perform(t){
   case 'afterBattle':
    note(where(i)+' 戰後剩餘 '+boardText(i)+'，'+controlText(control(i))+'。','outcome');
    if(id==='L10'&&control(19)===B)vp(B,2);
-   if(id==='L32'&&control(8)===R)next(area(0).filter(i=>i!==8&&has(i,B)).map(i=>damage(R,[i],B,2)));
+   if(id==='L32'&&control(8)===R){vp(R,2,'關門打狗，');next(area(0).filter(i=>i!==8&&has(i,B)).map(i=>damage(R,[i],B,2)))}
    break;
   case 'land':next(gain(R,R,land.filter(i=>control(i)===R&&!star(i)),1));break;
   case 'railEdit':{

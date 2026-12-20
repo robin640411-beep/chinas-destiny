@@ -66,11 +66,11 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
  const starAdj=Object.fromEntries(land.map(i=>[i,near[i].filter(scoreStar).length]));
  const weight=i=>i>=40?1.4:1+(scoreStar(i)?.62:0)+near[i].length*.045+([19,26,38].includes(i)?.18:0)+
   horizon*((crossRail.has(i)?.14:0)+(railNear[i]?.length>=3?.1:0)+(!rail(i)&&starAdj[i]>=2?.11:0));
- // 第 3、4 回合預判第 4 回合末日本受降：東北撤黃骰，關內黃骰轉藍 1，台灣撤黃放藍。
+ // 第 3、4 回合預判第 4 回合末日本受降：東北有黃格放紅 1，關內有黃格放藍 1，台灣放藍 2（M17 再加藍 1）。
  function postSurrenderOwner(i,addC=null,remC=null,clearY=false){
-  const nR=Math.max(0,count(i,R)+(addC===R)-(remC===R));
   const nY=clearY?0:Math.max(0,count(i,Y)+(addC===Y)-(remC===Y));
-  const nB=Math.max(0,count(i,B)+(addC===B)-(remC===B))+(i>=10&&i!==30?nY:0);
+  const nR=Math.max(0,count(i,R)+(addC===R)-(remC===R))+(i<10&&nY>0?1:0);
+  const nB=Math.max(0,count(i,B)+(addC===B)-(remC===B))+(i>=10&&i!==30&&nY>0?1:0);
   const nW=Math.max(0,count(i,W)+(addC===W)-(remC===W));
   if(i===30)return (nB+1+(af('M17')?1:0))>Math.max(nR,nW)?B:nR>Math.max(nB+1+(af('M17')?1:0),nW)?R:null;
   const hi=Math.max(nR,nB,nW);

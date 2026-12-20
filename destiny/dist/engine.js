@@ -150,15 +150,16 @@ function finishRound(){
  }
  track('snapshot');
  const info='戰功　紅 '+r+' ／ 藍 '+b+'。'+(truce||'大局警戒維持 '+S.alert+'。');
- next(msg(R,'第 '+S.turn+' 回合結束',info+(S.turn===4?' 1945 年日本投降。東北撤除黃骰，關內每顆換成藍 1，台灣接收藍 3。':'')),S.turn===4&&step('surrender',B),step('advance',R))
+ next(msg(R,'第 '+S.turn+' 回合結束',info+(S.turn===4?' 1945 年日本投降。東北撤除黃骰，有黃格各放紅 1；關內有黃格各放藍 1；台灣接收藍 2'+(af('M17')?'（M17 再加藍 1）':'')+'。':'')),S.turn===4&&step('surrender',B),step('advance',R))
 }
 function surrender(){
  const jobs=[];
  for(const i of land){
   const n=count(i,Y);if(n)changeAt(i,'日軍投降，撤除 '+n+' 顆黃骰',()=>{S.board[i]=dice(i).filter(d=>d.c!==Y)});
-  if(i>=10&&i!==30)for(let j=0;j<n;j++)jobs.push(put(B,i,B,1,true))
+  if(n>0&&i<10)jobs.push(put(R,i,R,1,true));
+  else if(n>0&&i>=10&&i!==30)jobs.push(put(B,i,B,1,true))
  }
- next(jobs,put(B,30,B,3,true),af('M17')&&put(B,30,B,2,true));note('日本投降，黃骰全部撤出。')
+ next(jobs,put(B,30,B,2,true),af('M17')&&put(B,30,B,1,true));note('日本投降，黃骰全部撤出：東北有黃格各放紅 1，關內有黃格各放藍 1，台灣放藍 2'+(af('M17')?'＋1':'')+'。')
 }
 function beginAR(){S.ar=1;next(turn(R),turn(B),T('advanceAR',R))}
 function advanceAR(){
