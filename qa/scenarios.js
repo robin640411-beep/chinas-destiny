@@ -28,7 +28,7 @@ assert(!setupOK(6)&&!setupOK(2)&&setupOK(38));
 for(let i=0;i<4;i++)choose(options().findIndex(o=>o.site===38));
 assert.equal(count(38,R),2);accept();assert(setupOK(23)&&!setupOK(30)&&!setupOK(9));
 assert.equal(placeCost(26,R),2);addPoint(26,R);assert.equal(placeCost(26,R),1);
-fresh();S.q=[];S.turn=4;S.active=['M17'];surrender();next();S.q.push(msg(B,'ok',''));run();assert.equal(power(30,B),5);assert(!ownAt(Y).length);assert.equal(count(14,B),1);assert.equal(count(6,B),0);
+fresh();S.q=[];S.turn=4;S.active=['M17'];surrender();next();S.q.push(msg(B,'ok',''));run();assert.equal(power(30,B),3);assert(!ownAt(Y).length);assert.equal(count(14,B),1);assert.equal(count(6,B),0);assert.equal(count(6,R),1);
 fresh();S.turn=6;for(let j of [20,23,26,27]){S.board[j]=[];addPoint(j,R)}
 assert.equal(stats(2).R.rank,3);S.active=['L18'];S.board[30]=[];addPoint(30,B);assert(stats(2).R.rank!==3);S.board[41]=[];addPoint(41,R);assert(stats(2).R.rank===3);score(2,true);assert.equal(S.winner,R);
 fresh();S.alert=2;alertBy(-1);assert.equal(S.winner,R);

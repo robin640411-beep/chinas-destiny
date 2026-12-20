@@ -1160,3 +1160,5 @@ dialog[open].tuDialog{display:flex;flex-direction:column}
 }
 .guideCaption small{display:block;color:#adddd2;font-size:13px;line-height:1.55}
 .onGuide .movement.guidePoint:after{display:none}
+
+.langSwitch{position:fixed;right:10px;bottom:10px;z-index:1200;padding:4px 10px;border-radius:999px;border:1px solid #c9a661;background:#10253cd9;color:#f3e1b4;font-size:12px;font-weight:700;letter-spacing:.08em;text-decoration:none;backdrop-filter:blur(4px);box-shadow:0 2px 8px #0006;transition:transform .15s,background .15s}.langSwitch:hover{background:#183a60f2;transform:translateY(-1px)}

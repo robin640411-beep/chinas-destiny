@@ -1,0 +1,116 @@
+'use strict';
+// 玩家视角从头到尾固定。对局可以暂停在任何一个待处理步骤，再从存档重建计时。
+const lobby=document.querySelector('#lobby');
+const cpuTurn=()=>Boolean(!S.winner&&S.ai&&(watching()||current()===S.ai.side));
+const viewSide=()=>watching()?S.ai.side:S.ai?other(S.ai.side):current();
+const validIntel=v=>!v||Number.isInteger(v.turn)&&Array.isArray(v.scores)&&v.scores.every(k=>Object.hasOwn(CARDS,k)&&scoring(k));
+const validAI=a=>!a||sides.includes(a.side)&&[0,1,2].includes(a.level)&&typeof a.fast==='boolean'
+ &&Array.isArray(a.report)&&a.report.every(v=>typeof v==='string')
+ &&validIntel(a.intel)&&validWatch(a.watch)&&(!a.watch||a.watch.rivals[a.side]===a.level);
+const difficulty=['判断较宽松，适合熟悉规则。','兼顾公开算牌、战场布局、受降转折与会战胜算。','具备跨回合长远布局：公开算牌、受降前瞻、潜伏拔钉、连环改星与留牌压制。'];
+let botTimer,lobbySide=R,lobbyLevel=1,live=false,pausedAI=false,aiFocus=0;
+function openLobby(){
+ clearTimeout(botTimer);close();
+ lobbySide=S.ai&&!watching()?viewSide():R;lobbyLevel=watching()?1:S.ai?.level??1;
+ $('#app').inert=true;lobby.hidden=false;
+ const factionButton=p=>'<button class="pickSide '+p+'" data-act="side:'+p+'" aria-pressed="false">'+
+ '<span class="checked">'+icon('check')+'</span><span class="banner">'+badge(p)+'<span><strong>'+title[p]+'</strong><small>'+faction(p)+'　·　'+(p===R?'先手':'后手')+'</small></span></span></button>';
+ lobby.innerHTML='<div class="lobbyFrame"></div><div class="lobbyBody">'+
+ '<div class="dateMark">1927 <i></i> 1949</div><h1>中国之命运</h1>'+
+ '<div class="lobbyLabel">选择你的阵营</div><div class="sideChoices" role="group" aria-label="选择你的阵营">'+sides.map(factionButton).join('')+'</div>'+
+ '<div class="levelBar"><b>AI 难度</b><div class="levelChoices" role="group" aria-label="AI 难度">'+levels.map((v,i)=>'<button data-act="level:'+i+'" aria-pressed="false">'+v+'</button>').join('')+'</div></div>'+
+ '<p id="levelInfo" aria-live="polite"></p>'+'<div class="startModes">'+btn('begin:solo','开始 AI 对战','primary startSolo')+btn('watchSetup',icon('eye')+'AI 对 AI 观战','sub startWatch')+btn('sim',icon('speed')+'快速模拟','sub startSim')+'</div>'+
+ '<div class="lobbyLinks">'+btn('demo',icon('book')+'实战教学','tuLink')+btn('teach','图文练习')+btn('info',icon('log')+'对战信息','infoLink')+btn('begin:pair','同机双人')+btn('import','导入存档')+btn('rules','游戏规则')+btn('expansion','新增卡牌')+btn('changelog','更新说明')+'</div>'+
+ (live?btn('resume',icon('undo')+' 返回本局','returnGame'):'')+'</div>';
+ updateLobby();lobby.scrollTop=0
+}
+function updateLobby(){
+ for(const b of lobby.querySelectorAll('[aria-pressed]'))b.setAttribute('aria-pressed',String(['side:'+lobbySide,'level:'+lobbyLevel].includes(b.dataset.act)));
+ $('#levelInfo').textContent=difficulty[lobbyLevel];
+}
+function leaveLobby(){
+ lobby.hidden=true;$('#app').inert=false;live=true;close();scheduleAI()
+}
+function beginGame(mode){
+ const fast=S.ai?.fast??false;
+ clearTimeout(botTimer);back=[];pausedAI=false;aiFocus=0;
+ fresh();
+ if(mode==='watch')initWatch(fast);
+ else if(mode==='solo'){
+  S.ai={side:other(lobbySide),level:lobbyLevel,fast,report:[]};
+  note('你执'+faction(lobbySide)+'，'+levels[lobbyLevel]+' AI 执'+faction(S.ai.side)+'。')
+ }
+ viewer=viewSide();inspect=false;resetView(true);$('#curtain').hidden=true;
+ leaveLobby();render();storeGame();ping()
+}
+function selectMode(v){
+ if(!live){beginGame(v);return}
+ const detail=v==='pair'?'同机双人':faction(lobbySide)+'玩家对战'+levels[lobbyLevel]+' AI';
+ popup('<h2>开始新局？</h2><p>'+detail+'。确认后会取代目前的自动存档。</p>'+btn('new:'+v,'确认重新开局','primary wide')+btn('close','返回选择','sub wide'))
+}
+function speedButton(cls='chip'){
+ return btn('pace',icon('speed')+(S.ai.fast?'AI 快速':'AI 原速'),cls,S.ai.fast?'改为一般速度':'加快 AI 行动')
+}
+function switchPace(){
+ S.ai.fast=!S.ai.fast;storeGame();hand();
+ if(D.open)settings();else flash(S.ai.fast?'AI 快速行动':'AI 一般速度');
+ scheduleAI()
+}
+function scheduleAI(){
+ clearTimeout(botTimer);
+ if(!cpuTurn()||needsHandoff()||D.open||document.body.classList.contains('bigMap')||!lobby.hidden||!live||pausedAI)return;
+ const t=now(),msg=t.type==='message'&&!t.private;
+ const delay=S.ai.fast?(msg?340:65):msg?2350:['turn','headline'].includes(t.type)?780:t.type==='setup'?350:455;
+ botTimer=setTimeout(()=>{
+  if(t!==now()||!cpuTurn()||needsHandoff()||!lobby.hidden||D.open||document.body.classList.contains('bigMap')||pausedAI)return;
+  const old=JSON.stringify(S);
+  try{
+   const d=decide(),from=S.log.length;
+   aiFocus=d.kind==='choose'?options(t)[d.index]?.site||0:0;
+   applyDecision(d);
+   if(watching())watchRecord(t,d);
+   // 记录只截取规则公开写入的内容，私下选牌、检视手牌不会传到战报。
+   if(!Number.isInteger(S.ai.reportFrom)||!watching()&&(['turn','headline'].includes(t.type)||t.type==='setup'&&t.used.length===1||S.log.slice(S.ai.reportEnd,from).some(l=>l.start))){
+    S.ai.reportFrom=from;S.ai.report=[]
+   }
+   S.ai.reportEnd=S.log.length;
+   if(S.ai.intel&&S.ai.intel.turn!==S.turn)delete S.ai.intel;
+   S.ai.report.push(...S.log.slice(from).map(l=>l.msg));
+   back=[];storeGame();render();
+   if(!cpuTurn()||needsHandoff())ping(S.winner?800:575)
+  }catch(e){
+   console.error(e);Archive.failure(e);S=JSON.parse(old);pausedAI=true;render()
+  }
+ },delay)
+}
+function aiPanel(t){
+ if(needsHandoff())return handoffPanel(t);
+ const p=S.ai.side;
+ let h='<div class="eyebrow">'+badge(p)+levels[S.ai.level]+' AI · '+faction(p)+'</div>';
+ if(pausedAI)return h+'<h2>AI 行动已暂停</h2><p>已复原至上一个步骤。</p>'+btn('retry','重新尝试','primary wide')+btn('settings','游戏选单','sub wide');
+ if(t.type==='message'&&!t.private){
+  h+='<h2>'+t.label+'</h2><p>'+t.text+'</p>';
+  if(t.rolls)h+='<div class="rolls">'+t.rolls.map(([k,x])=>'<i class="ten '+k+'">'+x+'</i>').join('')+'</div>';
+  if(t.cards&&(t.label==='头条揭晓'||t.cards.every(scoring)))h+='<div class="reveal">'+t.cards.map(id=>btn('see:'+id,printed(id))).join('')+'</div>'
+ }else{
+  let text=t.type==='setup'?'开局部署':actInfo[t.type]||'结算事件';
+  h+='<h2>'+text+'<span class="thinking"><i></i><i></i><i></i></span></h2>';
+  if(t.type==='draft')h+=draftTrack();
+  else if(t.type==='setup')h+='<p>剩余 '+t.n+' 点　'+t.used.map(name).join('、')+'</p>';
+  else if(t.type==='headline')h+='<p>双方选定后同时揭晓。</p>';
+  else{
+   if(S.last&&t.type!=='turn')h+=btn('see:'+S.last,icon('cards')+' '+cardName(S.last),'source');
+   if(t.type==='support')h+='<p>'+name(t.i)+' · 支援 '+(t.a.map(name).join('、')||'尚未指定')+'</p>';
+   else if(t.type==='place')h+='<p>剩余 '+t.n+' Ops</p>';
+   else h+='<p>'+(watching()?'本方行动结束后，等待你确认换边。':'轮到你做决定时会自动停下。')+'</p>';
+  }
+ }
+ return h+reportButton()
+}
+function reportButton(){
+ const rows=aiRows();
+ return rows.length?btn('report',icon('log')+'<span>AI 战报　›</span><small>'+shortReport(rows).join('　')+'</small>','report'):''
+}
+function showReport(){
+ showJournal('all',true)
+}
