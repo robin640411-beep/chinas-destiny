@@ -8,9 +8,56 @@ const validAI=a=>!a||sides.includes(a.side)&&[0,1,2,3].includes(a.level)&&typeof
  &&Array.isArray(a.report)&&a.report.every(v=>typeof v==='string')
  &&validIntel(a.intel)&&validWatch(a.watch)&&(!a.watch||a.watch.rivals[a.side]===a.level);
 const difficulty=['判断较宽松，适合熟悉规则。','兼顾公开算牌、战场布局、受降转折与会战胜算。','具备跨回合长远布局：公开算牌、受降前瞻、潜伏拔钉、连环改星与留牌压制。','最高强度博弈搜索：统一净 VP 胜率估值、多点光束搜索、会战／政变精确期望值展开与 2 层敌方反击对抗前瞻（零作弊）。'];
-let botTimer,lobbySide=R,lobbyLevel=1,live=false,pausedAI=false,aiFocus=0;
+let botTimer,thinkTimer,lobbySide=R,lobbyLevel=1,live=false,pausedAI=false,aiFocus=0,aiJobId=0,aiStepping=false,aiWorker=null,aiWorkerDead=false,aiWorkerFallback=null;
+const hourglassSVG='<svg class="hgSvg" viewBox="0 0 64 64" aria-hidden="true">'+
+ '<defs><linearGradient id="hgGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f7dfa3"/><stop offset="55%" stop-color="#c99f55"/><stop offset="100%" stop-color="#8b6629"/></linearGradient>'+
+ '<linearGradient id="hgSand" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffe5a3"/><stop offset="100%" stop-color="#d49b3a"/></linearGradient></defs>'+
+ '<rect x="13" y="6" width="38" height="4.5" rx="2" fill="url(#hgGold)"/>'+
+ '<rect x="13" y="53.5" width="38" height="4.5" rx="2" fill="url(#hgGold)"/>'+
+ '<line x1="17.5" y1="10.5" x2="17.5" y2="53.5" stroke="#b9914b" stroke-width="2" stroke-linecap="round"/>'+
+ '<line x1="46.5" y1="10.5" x2="46.5" y2="53.5" stroke="#b9914b" stroke-width="2" stroke-linecap="round"/>'+
+ '<path d="M20 11 H44 C44 21 35 28 33.4 31.3 L33.4 32.7 C35 36 44 43 44 53 H20 C20 43 29 36 30.6 32.7 L30.6 31.3 C29 28 20 21 20 11 Z" fill="#102130c8" stroke="#e9c883" stroke-width="1.6"/>'+
+ '<polygon class="hgSandTop" points="22,13 42,13 32,30.5" fill="url(#hgSand)"/>'+
+ '<line class="hgStream" x1="32" y1="31" x2="32" y2="50.5" stroke="#ffd982" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="3 2.5"/>'+
+ '<polygon class="hgSandBot" points="32,33.5 22,51 42,51" fill="url(#hgSand)"/>'+
+ '</svg>';
+function showThinking(t){
+ const el=document.querySelector('#aiThinking');
+ if(!el||!S.ai||S.ai.level<2)return;
+ const p=S.ai.side,sub=faction(p)+' · '+levels[S.ai.level]+' AI'+(t?.type?' · '+(t.type==='setup'?'开局部署':actInfo[t.type]||'结算事件'):'');
+ if(el.hidden||!el.querySelector('.hgSvg')){
+  el.innerHTML='<div class="aiThinkingCard"><div class="hgWrap">'+hourglassSVG+'</div><div class="aiThinkingTitle">AI思考中...</div><div class="aiThinkingMeta">'+badge(p)+'<span>'+sub+'</span></div></div>';
+  el.hidden=false
+ }else{
+  const meta=el.querySelector('.aiThinkingMeta');
+  if(meta)meta.innerHTML=badge(p)+'<span>'+sub+'</span>'
+ }
+}
+function hideThinking(){
+ clearTimeout(thinkTimer);
+ const el=document.querySelector('#aiThinking');
+ if(el&&!el.hidden)el.hidden=true
+}
+function cancelAI(){
+ aiJobId++;aiWorkerFallback=null;clearTimeout(botTimer);hideThinking()
+}
+function getAIWorker(){
+ if(aiWorkerDead||typeof Worker==='undefined')return null;
+ if(aiWorker)return aiWorker;
+ let url=null;
+ try{
+  const scripts=[...document.querySelectorAll('script[data-core]')];
+  if(scripts.length)url=URL.createObjectURL(new Blob([scripts.map(s=>s.textContent).join('\n')],{type:'text/javascript'}));
+  if(url||location.protocol!=='file:'){
+   aiWorker=new Worker(url||assetUrl('sim-worker.js'));
+   aiWorker.onerror=()=>{try{aiWorker?.terminate()}catch{}aiWorker=null;aiWorkerDead=true;const fb=aiWorkerFallback;aiWorkerFallback=null;if(fb)fb()}
+  }
+ }catch{aiWorker=null;aiWorkerDead=true}
+ finally{if(url)URL.revokeObjectURL(url)}
+ return aiWorker
+}
 function openLobby(){
- clearTimeout(botTimer);close();
+ cancelAI();aiStepping=false;close();
  lobbySide=S.ai&&!watching()?viewSide():R;lobbyLevel=watching()?1:S.ai?.level??1;
  $('#app').inert=true;lobby.hidden=false;
  const factionButton=p=>'<button class="pickSide '+p+'" data-act="side:'+p+'" aria-pressed="false">'+
@@ -33,7 +80,7 @@ function leaveLobby(){
 }
 function beginGame(mode){
  const fast=S.ai?.fast??false;
- clearTimeout(botTimer);back=[];pausedAI=false;aiFocus=0;
+ cancelAI();aiStepping=false;back=[];pausedAI=false;aiFocus=0;
  fresh();
  if(mode==='watch')initWatch(fast);
  else if(mode==='solo'){
@@ -57,16 +104,26 @@ function switchPace(){
  scheduleAI()
 }
 function scheduleAI(){
- clearTimeout(botTimer);
- if(!cpuTurn()||needsHandoff()||D.open||document.body.classList.contains('bigMap')||!lobby.hidden||!live||pausedAI)return;
- const t=now(),msg=t.type==='message'&&!t.private;
+ cancelAI();
+ if(!cpuTurn()||needsHandoff()||D.open||document.body.classList.contains('bigMap')||!lobby.hidden||!live||pausedAI){
+  if(!cpuTurn()||needsHandoff()||S.winner)aiStepping=false;
+  return
+ }
+ const t=now(),msg=t.type==='message'&&!t.private,job=aiJobId,started=performance.now();
  const delay=S.ai.fast?(msg?340:65):msg?2350:['turn','headline'].includes(t.type)?780:t.type==='setup'?350:455;
- botTimer=setTimeout(()=>{
-  if(t!==now()||!cpuTurn()||needsHandoff()||!lobby.hidden||D.open||document.body.classList.contains('bigMap')||pausedAI)return;
+ const useModal=S.ai.level>=2&&!msg;
+ const immediate=useModal&&(!aiStepping||['turn','headline','draft','extra'].includes(t.type)||t.type==='setup'&&!t.used?.length);
+ const canRun=()=>job===aiJobId&&t===now()&&cpuTurn()&&!needsHandoff()&&lobby.hidden&&!D.open&&!document.body.classList.contains('bigMap')&&!pausedAI;
+
+ function commitDecision(d,rng){
+  if(!canRun())return;
+  hideThinking();
   const old=JSON.stringify(S);
   try{
-   const d=decide(),from=S.log.length;
+   if(S.match&&typeof rng==='number')S.match.rng=rng;
+   const from=S.log.length;
    aiFocus=d.kind==='choose'?options(t)[d.index]?.site||0:0;
+   aiStepping=true;
    applyDecision(d);
    if(watching())watchRecord(t,d);
    // 记录只截取规则公开写入的内容，私下选牌、检视手牌不会传到战报。
@@ -76,12 +133,52 @@ function scheduleAI(){
    S.ai.reportEnd=S.log.length;
    if(S.ai.intel&&S.ai.intel.turn!==S.turn)delete S.ai.intel;
    S.ai.report.push(...S.log.slice(from).map(l=>l.msg));
+   if(!cpuTurn()||needsHandoff()||S.winner)aiStepping=false;
    back=[];storeGame();render();
    if(!cpuTurn()||needsHandoff())ping(S.winner?800:575)
   }catch(e){
-   console.error(e);Archive.failure(e);S=JSON.parse(old);pausedAI=true;render()
+   console.error(e);Archive.failure(e);S=JSON.parse(old);pausedAI=true;aiStepping=false;hideThinking();render()
   }
- },delay)
+ }
+
+ function runSync(){
+  if(!canRun())return;
+  const old=JSON.stringify(S);
+  try{
+   commitDecision(decide())
+  }catch(e){
+   console.error(e);Archive.failure(e);S=JSON.parse(old);pausedAI=true;aiStepping=false;hideThinking();render()
+  }
+ }
+
+ if(useModal){
+  if(immediate)showThinking(t);
+  else thinkTimer=setTimeout(()=>{if(canRun())showThinking(t)},140);
+  const w=getAIWorker();
+  if(w){
+   aiWorkerFallback=()=>{if(canRun())botTimer=setTimeout(runSync,Math.max(0,delay-(performance.now()-started)))};
+   w.onmessage=e=>{
+    const data=e.data;
+    if(!data||data.id!==job||!canRun())return;
+    aiWorkerFallback=null;
+    if(data.error){
+     console.error(data.error);aiWorkerDead=true;runSync();return
+    }
+    if(!immediate)clearTimeout(thinkTimer);
+    const wait=Math.max(0,delay-(performance.now()-started));
+    if(wait<=12)commitDecision(data.d,data.rng);
+    else botTimer=setTimeout(()=>commitDecision(data.d,data.rng),wait)
+   };
+   try{
+    w.postMessage({kind:'decide',id:job,state:S,level:S.ai.level});
+    return
+   }catch{aiWorkerFallback=null;aiWorkerDead=true}
+  }
+  botTimer=setTimeout(runSync,Math.max(delay,immediate?60:0));
+  return
+ }
+
+ botTimer=setTimeout(runSync,delay)
 }
 function aiPanel(t){
  if(needsHandoff())return handoffPanel(t);

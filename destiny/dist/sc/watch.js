@@ -30,7 +30,7 @@ function initWatch(fast){
 function handoff(){
  if(!needsHandoff()||D.open||!lobby.hidden||pausedAI)return;
  const a=S.ai,w=a.watch,p=current();
- clearTimeout(botTimer);
+ cancelAI();aiStepping=false;
  // 两边分别保留通过事件取得的情报，不把上一方的记忆交给对手。
  if(a.intel?.turn===S.turn)w.memory[a.side]=a.intel;
  else delete w.memory[a.side];

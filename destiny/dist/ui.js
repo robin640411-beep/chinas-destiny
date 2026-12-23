@@ -45,6 +45,7 @@ function ping(f=480){
  if(muted)return;try{snd??=new AudioContext();let o=snd.createOscillator(),g=snd.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.038,snd.currentTime);g.gain.exponentialRampToValueAtTime(.0001,snd.currentTime+.16);o.connect(g);g.connect(snd.destination);o.start();o.stop(snd.currentTime+.17)}catch{}
 }
 function popup(html,cls=''){
+ if(typeof cancelAI==='function')cancelAI();
  D.className=cls;D.innerHTML=ib('close','close','關閉')+html;if(!D.open)D.showModal();D.scrollTop=0
 }
 function close(){D.close();D.innerHTML=''}

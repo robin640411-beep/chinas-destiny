@@ -75,5 +75,17 @@ function simulationAudit(){
 }
 if(typeof document==='undefined'){
  if(typeof CARDS==='undefined')importScripts(...['cards','board','engine','actions','events','ai','match'].map(n=>n+'.js'+self.location.search));
- self.onmessage=e=>self.postMessage(simulateMatch(e.data.ratings,e.data.settings))
+ self.onmessage=e=>{
+  if(e.data?.kind==='decide'){
+   try{
+    S=e.data.state;
+    const d=decide(now(),e.data.level);
+    self.postMessage({id:e.data.id,d,rng:S.match?.rng})
+   }catch(err){
+    self.postMessage({id:e.data.id,error:err?.message||String(err)})
+   }
+   return
+  }
+  self.postMessage(simulateMatch(e.data.ratings,e.data.settings))
+ }
 }

@@ -326,6 +326,22 @@ th,td b,.warning{color:var(--gold)}
 .thinking i{width:.2em;height:.2em;background:#e6bf75;border-radius:50%;animation:think 1s ease-in-out infinite alternate}
 .thinking i:nth-child(2){animation-delay:.25s}.thinking i:nth-child(3){animation-delay:.5s}
 @keyframes think{0%{opacity:.26}100%{opacity:1}}
+.aiThinking:not([hidden]){position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:14;pointer-events:none;animation:aiPopIn .18s ease-out}
+.aiThinkingCard{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:236px;max-width:min(360px,90vw);padding:22px 30px 20px;border:1px solid #d5b473;border-radius:10px;background:linear-gradient(145deg,#203649f2,#0d1a24f7);color:var(--cream);box-shadow:inset 0 0 0 4px #162330,inset 0 0 0 5px #8e764ba8,0 18px 46px #020810cc;backdrop-filter:blur(6px);text-align:center}
+.hgWrap{width:62px;height:62px;display:grid;place-items:center}
+.hgSvg{width:62px;height:62px;display:block;transform-origin:center;animation:hourglassFlip 3s cubic-bezier(.65,0,.35,1) infinite;filter:drop-shadow(0 3px 8px #040a12aa)}
+.hgSandTop{transform-origin:32px 30.5px;animation:hgDrain 3s linear infinite}
+.hgSandBot{transform-origin:32px 51px;animation:hgFill 3s linear infinite}
+.hgStream{animation:hgFlow 3s linear infinite}
+.aiThinkingTitle{font-size:20px;font-weight:700;letter-spacing:.14em;color:#f8dc9b;text-shadow:0 2px 8px #040a12}
+.aiThinkingMeta{display:inline-flex;align-items:center;gap:7px;font-size:13px;letter-spacing:.04em;color:#d6d0c0;padding:4px 13px;border-radius:999px;background:#0a151ec4;border:1px solid #a88c5770;white-space:nowrap}
+.aiThinkingMeta .coin{width:18px;height:18px;flex:none}
+@keyframes aiPopIn{0%{opacity:0;transform:translate(-50%,-46%) scale(.94)}100%{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes hourglassFlip{0%,76%{transform:rotate(0deg)}96%,100%{transform:rotate(180deg)}}
+@keyframes hgDrain{0%{transform:scale(1);opacity:1}74%{transform:scale(.08);opacity:.95}76%,100%{transform:scale(0);opacity:0}}
+@keyframes hgFill{0%{transform:scale(0);opacity:.2}8%{opacity:1}75%,100%{transform:scale(1);opacity:1}}
+@keyframes hgFlow{0%,72%{opacity:.95;stroke-dashoffset:0}74%,100%{opacity:0;stroke-dashoffset:-28}}
+@media(prefers-reduced-motion:reduce){.hgSvg{animation-duration:3s;animation-timing-function:steps(2,end)}.hgSandTop,.hgSandBot,.hgStream{animation:none}}
 .report{font-size:14px;margin:12px 0 0;padding:10px 0;text-align:left;gap:6px;flex-wrap:wrap;justify-content:start;color:#edce95;border-top:1px solid var(--line);width:100%}
 .report small{font-size:14px;width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#c0c7cf;line-height:1.55}
 @media(max-width:950px) and (min-width:801px){.cpuMark{font-size:10px;padding:0 2px;margin-left:3px}.score{gap:6px}}
