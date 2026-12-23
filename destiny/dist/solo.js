@@ -4,10 +4,10 @@ const lobby=document.querySelector('#lobby');
 const cpuTurn=()=>Boolean(!S.winner&&S.ai&&(watching()||current()===S.ai.side));
 const viewSide=()=>watching()?S.ai.side:S.ai?other(S.ai.side):current();
 const validIntel=v=>!v||Number.isInteger(v.turn)&&Array.isArray(v.scores)&&v.scores.every(k=>Object.hasOwn(CARDS,k)&&scoring(k));
-const validAI=a=>!a||sides.includes(a.side)&&[0,1,2].includes(a.level)&&typeof a.fast==='boolean'
+const validAI=a=>!a||sides.includes(a.side)&&[0,1,2,3].includes(a.level)&&typeof a.fast==='boolean'
  &&Array.isArray(a.report)&&a.report.every(v=>typeof v==='string')
  &&validIntel(a.intel)&&validWatch(a.watch)&&(!a.watch||a.watch.rivals[a.side]===a.level);
-const difficulty=['判斷較寬鬆，適合熟悉規則。','兼顧公開算牌、戰場佈局、受降轉折與會戰勝算。','具備跨回合長遠佈局：公開算牌、受降前瞻、潛伏拔釘、連環改星與留牌壓制。'];
+const difficulty=['判斷較寬鬆，適合熟悉規則。','兼顧公開算牌、戰場佈局、受降轉折與會戰勝算。','具備跨回合長遠佈局：公開算牌、受降前瞻、潛伏拔釘、連環改星與留牌壓制。','最高強度博弈搜尋：統一淨 VP 勝率估值、多點光束搜尋、會戰／政變精確期望值展開與 2 層敵方反擊對抗前瞻（零作弊）。'];
 let botTimer,lobbySide=R,lobbyLevel=1,live=false,pausedAI=false,aiFocus=0;
 function openLobby(){
  clearTimeout(botTimer);close();

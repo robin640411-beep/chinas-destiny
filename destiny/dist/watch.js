@@ -6,7 +6,7 @@ const watchStats=()=>({vp:S.vp,alert:S.alert,R:S.merit.R,B:S.merit.B});
 const watchSetupState=()=>({first:now().type,before:watchStats(),rolls:[]});
 let rivals={R:1,B:1};
 function validWatch(w){
- return !w||sides.every(p=>[0,1,2].includes(w.rivals?.[p])&&validIntel(w.memory?.[p]))
+ return !w||sides.every(p=>[0,1,2,3].includes(w.rivals?.[p])&&validIntel(w.memory?.[p]))
   &&w.memory&&w.before&&['vp','alert',R,B].every(k=>Number.isInteger(w.before[k]))
   &&typeof w.first==='string'&&Array.isArray(w.cards)&&w.cards.length<=2&&w.cards.every(k=>Object.hasOwn(CARDS,k))
   &&Array.isArray(w.rolls)&&w.rolls.length<=2&&w.rolls.every(v=>Array.isArray(v)&&sides.includes(v[0])&&Number.isInteger(v[1])&&v[1]>=0&&v[1]<10)

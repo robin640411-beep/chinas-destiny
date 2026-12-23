@@ -1,7 +1,7 @@
 'use strict';
 // 一局一份記錄。規則與 AI 共用牌局內的亂數狀態，統計不取用遊戲亂數。
 const Match=(()=>{
- const rules='128・鐵路破修＋受降與後期 VP 修訂',ai='浮動評分與牌序 v5.5（鐵路破修調校＋紅藍不對稱）',version=1;
+ const rules='128・鐵路破修＋受降與後期 VP 修訂',ai='大師對抗搜尋 v6.6（統一勝率估值＋手牌經濟＋進階 v5.5）',version=1;
  const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
  function begin(seed,partial=false){
   seed??=crypto.getRandomValues(new Uint32Array(1))[0];

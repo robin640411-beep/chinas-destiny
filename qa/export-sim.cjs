@@ -23,8 +23,8 @@ function parseArgs(argv) {
   if (!Number.isInteger(opts.count) || opts.count < 1 || opts.count > 10000) {
     throw new Error('count 須為 1–10000 的整數');
   }
-  if (![0, 1, 2].includes(opts.red) || ![0, 1, 2].includes(opts.blue)) {
-    throw new Error('red / blue AI 難度須為 0（入門）、1（標準）或 2（進階）');
+  if (![0, 1, 2, 3].includes(opts.red) || ![0, 1, 2, 3].includes(opts.blue)) {
+    throw new Error('red / blue AI 難度須為 0（入門）、1（標準）、2（進階）或 3（大師）');
   }
   return opts;
 }

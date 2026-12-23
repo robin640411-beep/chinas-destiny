@@ -4,10 +4,10 @@ const lobby=document.querySelector('#lobby');
 const cpuTurn=()=>Boolean(!S.winner&&S.ai&&(watching()||current()===S.ai.side));
 const viewSide=()=>watching()?S.ai.side:S.ai?other(S.ai.side):current();
 const validIntel=v=>!v||Number.isInteger(v.turn)&&Array.isArray(v.scores)&&v.scores.every(k=>Object.hasOwn(CARDS,k)&&scoring(k));
-const validAI=a=>!a||sides.includes(a.side)&&[0,1,2].includes(a.level)&&typeof a.fast==='boolean'
+const validAI=a=>!a||sides.includes(a.side)&&[0,1,2,3].includes(a.level)&&typeof a.fast==='boolean'
  &&Array.isArray(a.report)&&a.report.every(v=>typeof v==='string')
  &&validIntel(a.intel)&&validWatch(a.watch)&&(!a.watch||a.watch.rivals[a.side]===a.level);
-const difficulty=['判断较宽松，适合熟悉规则。','兼顾公开算牌、战场布局、受降转折与会战胜算。','具备跨回合长远布局：公开算牌、受降前瞻、潜伏拔钉、连环改星与留牌压制。'];
+const difficulty=['判断较宽松，适合熟悉规则。','兼顾公开算牌、战场布局、受降转折与会战胜算。','具备跨回合长远布局：公开算牌、受降前瞻、潜伏拔钉、连环改星与留牌压制。','最高强度博弈搜索：统一净 VP 胜率估值、多点光束搜索、会战／政变精确期望值展开与 2 层敌方反击对抗前瞻（零作弊）。'];
 let botTimer,lobbySide=R,lobbyLevel=1,live=false,pausedAI=false,aiFocus=0;
 function openLobby(){
  clearTimeout(botTimer);close();

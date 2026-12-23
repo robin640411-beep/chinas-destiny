@@ -12,7 +12,7 @@ const simulation=(()=>{
   if(raw){
    const data=JSON.parse(raw);
    if(!/^[0-9a-f]{32}$/.test(data.source)||!data.pairs||Array.isArray(data.pairs)||
-    !Object.entries(data.pairs).every(([k,v])=>/^[FPTX]?[012]{2}$/.test(k)&&Array.isArray(v)&&v.length===2&&v.every(n=>Number.isSafeInteger(n)&&n>=0)))throw Error('统计格式错误');
+    !Object.entries(data.pairs).every(([k,v])=>/^[FPTX]?[0123]{2}$/.test(k)&&Array.isArray(v)&&v.length===2&&v.every(n=>Number.isSafeInteger(n)&&n>=0)))throw Error('统计格式错误');
    return data
   }
   const source=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');

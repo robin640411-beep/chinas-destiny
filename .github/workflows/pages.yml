@@ -40,6 +40,7 @@ jobs:
           node qa/simulation-test.cjs
           node qa/matches-test.cjs 18
           node qa/ai-test.cjs 24
+          node qa/master-ai-test.cjs
 
       - name: Stamp Cache-Busting Version
         run: |

@@ -9,20 +9,22 @@ on:
         default: "200"
         type: string
       red_level:
-        description: "紅方 AI 難度（2=進階, 1=標準, 0=入門）"
+        description: "紅方 AI 難度（3=大師, 2=進階, 1=標準, 0=入門）"
         required: true
         default: "2"
         type: choice
         options:
+          - "3"
           - "2"
           - "1"
           - "0"
       blue_level:
-        description: "藍方 AI 難度（2=進階, 1=標準, 0=入門）"
+        description: "藍方 AI 難度（3=大師, 2=進階, 1=標準, 0=入門）"
         required: true
         default: "2"
         type: choice
         options:
+          - "3"
           - "2"
           - "1"
           - "0"

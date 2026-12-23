@@ -1,15 +1,15 @@
 'use strict';
 // 決策與執行分開。只讀自己的牌、公開局勢及規則引擎當下提供的選項。
 // 同一個局面內快取估值。推算不改動版圖、不抽牌、不預擲遊戲骰。
-const levels=['入門','標準','進階'];
+const levels=['入門','標準','進階','大師'];
 const railNear=Object.fromEntries(land.map(i=>[i,near[i].filter(j=>tracks.includes(edge(i,j)))]));
 const crossRail=new Set(land.filter(i=>rail(i)&&railNear[i].some(j=>zone(j)!==zone(i))));
 function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
  const p=t.p,q=other(p),mine=S.hand[p],lead=p===R?S.vp:-S.vp;
- const hard=level===2,easy=level===0,noise=[2.65,.62,.12][level];
+ const master=level===3,hard=level>=2,easy=level===0,noise=[2.65,.62,.12,0][level];
  // 進階紅方專用修正：避免低勝率政變、落後時自壓警戒、白送藍方事件與後方空堆影響力。
  const redHard=hard&&p===R;
- const importance=[.22,.66,1][level],horizon=[0,.45,1][level],safeLead=leader()===p;
+ const importance=[.22,.66,1,1][level],horizon=[0,.45,1,1][level],safeLead=leader()===p;
  const memo=new Map();
  function cached(k,fn){if(!memo.has(k))memo.set(k,fn());return memo.get(k)}
  function best(list,score,jitter=noise){
@@ -397,7 +397,8 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
   const hand={R:[],B:[]};hand[p]=mine.filter(k=>k!==omitId);
   const r=live.round;
   return {turn:live.turn,ar:live.ar,alert:live.alert,vp:live.vp,diplomat:live.diplomat,ready:live.ready,
-   uid:live.uid,expansion:live.expansion,fields:live.fields?live.fields.slice():undefined,pastLayouts:(live.pastLayouts||[]).slice(),hand,heads:{},
+   uid:live.uid,expansion:live.expansion,fields:live.fields?live.fields.slice():undefined,pastLayouts:(live.pastLayouts||[]).slice(),
+   brokenRails:(live.brokenRails||[]).slice(),hand,heads:{},
    board:live.board.map(xs=>xs.map(d=>({...d}))),active:live.active.slice(),fired:omitId?[...live.fired,omitId]:live.fired.slice(),
    merit:{...live.merit},mob:{...live.mob},out:live.out.slice(),discard:live.discard.slice(),last:omitId||live.last,
    round:{...r,cuts:(r.cuts||[]).slice(),layout:(r.layout||[]).slice(),fieldBlocks:r.fieldBlocks?r.fieldBlocks.slice():undefined,
@@ -407,8 +408,8 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
     stuck:{...(r.stuck||{})},seen:(r.seen||[]).slice(),m31Paid:r.m31Paid||false},
    force:{...(live.force||{})},ai:live.ai,log:[],q:[],winner:null}
  }
- const safeOps=['put','reduce','pull','convert','split','merge','vp','bonus','merit','ifSplit','from','setAlert','infiltrate','alarm','nearLoss','yellow','clear','lost','cut','attr','block','cardField','starEvent','march','revolt','railMove','relocate','land','passDip'];
- function drainDeterministic(){
+ const safeOps=['put','reduce','pull','convert','split','merge','vp','bonus','merit','ifSplit','from','setAlert','infiltrate','alarm','nearLoss','yellow','clear','lost','cut','attr','block','cardField','starEvent','march','revolt','railMove','relocate','land','passDip','railEdit'];
+ function drainDeterministic(subLevel=Math.min(level,2)){
   let mission=0,guard=0;
   while(!S.winner&&S.q.length&&guard++<96){
    checkActive();
@@ -418,13 +419,13 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
     continue
    }
    if(task.type==='battle'||task.type==='coup'){
-    mission=decide(task,level,true).value;
+    mission=decide(task,subLevel,true).value;
     break
    }
    if(!interactive.includes(task.type))continue;
    const list=options(task);
    if(!list.length)continue;
-   const decision=decide(task,level,true),o=list[decision.index];
+   const decision=decide(task,subLevel,true),o=list[decision.index];
    if(!o)continue;
    if(task.type==='layout'&&task.mode==='shiftField'&&!task.from){S.q.unshift({...task,from:o.site});continue}
    if(task.type==='layout'||task.type==='draft'){applyField(task,o.site);continue}
@@ -1627,6 +1628,1276 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
    default:return 0
   }
  }
+ // ==================== 大師 AI（Level 3 · v6.6 統一勝率＋手牌資產負債＋光束放置＋2 層對抗搜尋） ====================
+ // 嚴格遵守零隱藏資訊作弊（絕不讀對手手牌與牌庫）與零預擲亂數原則。
+ const masterPoolCache={};
+ function masterUnseenPool(side){
+  const myHand=S.hand[side]||[];
+  const key=side+':'+myHand.length+':'+S.out.length+':'+S.discard.length;
+  if(masterPoolCache[key])return masterPoolCache[key];
+  const eras=['E',...(S.turn>=3?['M']:[]),...(S.turn>=5?['L']:[])];
+  const cards=eras.flatMap(gameDeck);
+  const known=new Set([...myHand,...S.discard,...S.out,...S.active,...(S.heads[side]?[S.heads[side]]:[]),...(privilege(side,4)&&S.heads[other(side)]?[S.heads[other(side)]]:[])]);
+  const unseen=new Set(cards.filter(k=>!known.has(k)));
+  const oppCards=Math.max(1,handLimit()-Math.max(0,S.ar-1)-(S.ar>0?1:0));
+  return masterPoolCache[key]={unseen,count:Math.max(1,unseen.size),oppCards}
+ }
+ function masterHoldProb(ids,poolInfo){
+  if(!ids.length)return 0;
+  const {count,oppCards}=poolInfo;
+  return ids.length>=count?.96:Math.min(.96,1-Math.pow(Math.max(0,1-ids.length/count),oppCards))
+ }
+ // 以統一「預期淨 VP」單位評估當前完整盤面 S 對 side 的勝率價值（終局勝 ±2500）。
+ function masterEval(side,fast=false){
+  const opp=other(side);
+  if(S.winner)return S.winner===side?2500:-2500;
+  const curLead=side===R?S.vp:-S.vp;
+  if(curLead>=20)return 2500;
+  if(curLead<=-20)return -2500;
+  const leadsNow=curLead>0||curLead===0&&S.diplomat===side;
+  const quiet=!S.merit.R&&!S.merit.B;
+  const arLeft=Math.max(0,maxAR()-Math.max(0,S.ar));
+  const turnsLeft=7-S.turn;
+  const isFinalTurn=S.turn===7;
+  const myHand=S.hand[side]||[];
+  const myIntel=side===p&&S.ai?.side===p&&S.ai.intel?.turn===S.turn?S.ai.intel.scores:[];
+  const poolInfo=masterUnseenPool(side);
+  const unseenHas=id=>poolInfo.unseen.has(id);
+
+  // 1. 已實現天命國運 VP（1.00 = 1 點永久淨 VP；第 7 回合直算精確 1949 終局淨分！）
+  const brink=Math.max(0,Math.abs(curLead)-10)*.052;
+  const vpMult=isFinalTurn?1.08+brink:1+brink+(S.turn===6?.12:0)+(S.alert<=2&&Math.abs(curLead)<=5?.30:0);
+  let total=curLead*vpMult;
+
+  // 2. 全警戒梯度張力（5 ↔ 4 ↔ 3 ↔ 2 ↔ 1）：領先方壓警戒搶和平（藍方前中期搶停戰時鐘加權！），落後方誓死守警戒拒和平！
+  {
+   const leadEdge=leadsNow?1:-1;
+   const clockBoost=side===B&&leadsNow&&S.turn<=5?1.24:1;
+   if(S.alert===2){
+    const quietMul=quiet?(arLeft===0?18.5:arLeft<=2?12.0:7.2):3.6;
+    total+=leadEdge*quietMul*clockBoost;
+    if(!leadsNow)total-=4.8
+   }else if(S.alert===3){
+    total+=(leadEdge*(quiet?2.4:1.55)+(leadsNow?1.5:-2.2))*clockBoost
+   }else if(S.alert===4){
+    total+=(leadsNow?.78*clockBoost:-1.08)*(S.turn>=4?1.25:.85)
+   }else{
+    total+=(leadsNow?-.35*clockBoost:.58)*(S.turn>=4?1.1:.7)
+   }
+  }
+
+  // 3. 四大戰區預期剩餘計分價值（第 7 回合精確終局計分＋未出 E0z/L0z 疊加！）
+  const finalW=[.16,.20,.26,.34,.46,.64,1.02][S.turn-1];
+  for(let z=0;z<4;z++){
+   const st=stats(z);
+   const d=st[side].pts-st[opp].pts;
+   const eId='E0'+(z+1),lId='L0'+(z+1);
+   const holdE=myHand.includes(eId),holdL=myHand.includes(lId);
+   const intelZ=myIntel.some(k=>+k.slice(1)-1===z&&!S.out.includes(k)&&!S.discard.includes(k));
+   let w=finalW;
+   if(holdE||holdL)w+=.78;
+   else if(intelZ)w+=.70;
+   if(!holdE&&unseenHas(eId))w+=(S.turn<=2?.48:.29);
+   if(!holdL&&S.turn>=5&&unseenHas(lId))w+=(isFinalTurn?.58:.50);
+   else if(!holdL&&S.turn<5)w+=.15+.03*S.turn;
+   total+=d*w;
+
+   // 華東 L03 全面控制直勝威脅／機會（含漸進拆星進度獎懲，使 AI 主動發動雙步連環撤星！）
+   if(z===2&&S.turn>=5&&!S.out.includes('L03')&&!S.discard.includes('L03')){
+    const fc=fieldCount(2);
+    if(fc>0){
+     const l03Held=myHand.includes('L03'),l03Unseen=unseenHas('L03'),l03Intel=myIntel.includes('L03');
+     if(st[side].rank===3)total+=l03Held?42:l03Unseen?16:6.5;
+     else if(st[opp].rank===3){
+      let pen=l03Intel?48:l03Unseen?28:12;
+      // 若對手全控但僅剩 1 顆可撤之星（我方潛伏其上），比剩 2+ 顆星更容易下輪直接拆爆！
+      if(fc===1&&area(2).some(i=>star(i)&&has(i,side)&&!protectedField(i,side)))pen*=.66;
+      else if(fc>=2)pen+=fc*2.4;
+      total-=pen
+     }
+     else if(st[opp].s===fc&&st[opp].n>=st[side].n-1)total-=l03Unseen?6.0:2.4;
+     else if(st[side].s===fc&&st[side].n>=st[opp].n-1)total+=l03Held?8.5:l03Unseen?3.0:1.1
+    }
+   }
+  }
+
+  // 4. 中期（T3–T4）精確 1945 日本受降後四大戰區投射價值！
+  if(era()===1){
+   const surrOwner=i=>{
+    const nY=count(i,Y),nR=count(i,R)+(i<10&&nY>0?1:0),nB=count(i,B)+(i>=10&&i!==30&&nY>0?1:0),nW=count(i,W);
+    if(i===30){const tb=nB+1+(af('M17')?1:0);return tb>Math.max(nR,nW)?B:nR>Math.max(tb,nW)?R:null}
+    const hi=Math.max(nR,nB,nW);if(!hi)return null;
+    const tops=[R,B,W].filter((c,ix)=>[nR,nB,nW][ix]===hi);
+    return tops.length===1&&tops[0]!==W?tops[0]:null
+   };
+   const surrW=S.turn===4?.40+.32*(Math.max(0,S.ar)/maxAR()):.22;
+   for(let z=0;z<4;z++){
+    const stAfter=stats(z,{owner:surrOwner});
+    total+=(stAfter[side].pts-stAfter[opp].pts)*surrW
+   }
+  }
+
+  // 5. 版圖控制、永久實體戰場錨點、兵力結構與潛伏佈子
+  const structScale=isFinalTurn?Math.max(.22,arLeft/maxAR()):1;
+  let bStarCount=0;
+  for(const i of land){
+   const own=control(i),isStar=scoreStar(i),phys=star(i);
+   if(phys&&own===B)bStarCount++;
+   const nS=count(i,side),nO=count(i,opp),pS=power(i,side),pO=power(i,opp);
+   if(own===side||own===opp){
+    const sgn=own===side?1:-1;
+    total+=sgn*(.17+(isStar?.31:0)+(crossRail.has(i)?.08:0)+(!rail(i)&&i!==30?.07:0))*structScale
+   }
+   let adjOpp=nO>0,adjSide=nS>0;
+   if(!adjOpp||!adjSide){
+    const ns=near[i],midEra=era()===1;
+    for(let k=0;k<ns.length;k++){
+     const j=ns[k];
+     if(!adjOpp&&(has(j,opp)||midEra&&has(j,Y)))adjOpp=true;
+     if(!adjSide&&(has(j,side)||midEra&&has(j,Y)))adjSide=true;
+     if(adjOpp&&adjSide)break
+    }
+   }
+   if(pS>0){
+    total+=(Math.min(6,pS)*(adjOpp?.094:.024)+Math.max(0,pS-6)*.018+(nS>=2&&isStar?.23:nS>=2?.07:0))*structScale;
+    if(phys&&own===opp&&!protectedField(i,side))total+=(.30+(zone(i)===2&&S.turn>=5?.45:0))*structScale
+   }
+   if(pO>0){
+    total-=(Math.min(6,pO)*(adjSide?.094:.024)+Math.max(0,pO-6)*.018+(nO>=2&&isStar?.23:nO>=2?.07:0))*structScale;
+    if(phys&&own===side&&!protectedField(i,opp))total-=(.28+(zone(i)===2&&S.turn>=5?.48:0))*structScale
+   }
+   if(has(i,W)&&has(i,B)){
+    const wb=.10*power(i,W)*structScale;
+    total+=(side===B?wb:-wb)
+   }
+  }
+
+  // 6. 大國外交格（40 莫斯科 / 41 華盛頓）與美蘇外交牌 C00
+  const l37Alive=myHand.includes('L37')||S.turn>=4&&unseenHas('L37');
+  const dipW=(.92+(l37Alive?1.25:0))*Math.max(.35,structScale);
+  let dipOwnCount=0;
+  for(const k of dip){
+   const own=control(k);
+   if(own===S.diplomat)dipOwnCount++;
+   if(own===side)total+=dipW;
+   else if(own===opp)total-=dipW;
+   total+=(power(k,side)-power(k,opp))*.09*structScale;
+   if(k===40&&side===R&&count(40,R)>=2&&S.turn>=3&&!done('L07')&&unseenHas('L07'))total+=.75;
+   if(k===41&&af('L18')&&own===B)total+=(side===B?.95:-.95)
+  }
+  const dipVal=isFinalTurn?(S.ready?2.45+dipOwnCount*.25:1.12):(S.ready?1.85:1.0)+.24*dipOwnCount;
+  total+=(S.diplomat===side?dipVal:-dipVal);
+
+  // 7. 軍事戰功（回合末轉真實 VP）與政經動員軌
+  total+=(Math.min(5,S.merit[side])-Math.min(5,S.merit[opp]))*.98;
+  const mobFuture=isFinalTurn?Math.max(.12,arLeft/maxAR()*.45):Math.max(.42,Math.min(1.22,(turnsLeft+1)/4));
+  const mobVal=c=>{
+   const g=S.mob[c];
+   let v=g*(isFinalTurn?.18:.58);
+   for(const ev of [2,4,6,8])if(privilege(c,ev)){
+    const w=ev===8?2.05:ev===2?1.80:ev===4?1.35:.85;
+    v+=w*mobFuture
+   }
+   return v
+  };
+  total+=mobVal(side)-mobVal(opp);
+
+  // 8. 駐場持續事件＆前置鏈（E08→E10！）價值
+  const span=Math.max(.25,turnsLeft+arLeft/maxAR());
+  const addStay=(id,owner,val)=>{if(af(id))total+=(owner===side?val:-val)};
+  addStay('E09',B,Math.min(4.2,Math.max(0,5-S.turn)*1.20));
+  addStay('E10',B,S.turn<=2?Math.min(3.5,span*1.10):.5);
+  if(done('E08')&&S.turn<=2&&!af('E10')&&!done('E10')&&(myHand.includes('E10')||unseenHas('E10'))){
+   const unlockV=myHand.includes('E10')&&side===B?3.2:1.75;
+   total+=(side===B?unlockV:-unlockV)
+  }
+  addStay('E17',R,Math.min(3.2,span*.58));
+  addStay('E18',R,Math.min(3.8,span*.66));
+  addStay('E27',R,S.turn<=4?.90:0);
+  addStay('M16',B,era()===1?Math.min(2.9,(4-S.turn+arLeft/maxAR())*1.15):0);
+  addStay('M17',B,era()<=1?3.2:1.1);
+  addStay('M25',R,era()===1?Math.min(2.6,(4-S.turn+arLeft/maxAR())*.95):0);
+  addStay('M27',R,Math.min(2.8,span*.52));
+  addStay('L11',B,has(30,B)?1.45*structScale:.20);
+  addStay('L15',B,Math.min(2.6,span*.95));
+  addStay('L18',B,control(41)===B?1.35*structScale:.20);
+  addStay('L27',R,Math.min(3.4,span*1.15));
+  addStay('L29',R,control(36)===R?Math.min(2.4,span*.78):.35);
+  addStay('L34',R,control(26)===R?Math.min(5.5,span*1.80):1.20);
+  addStay('L36',S.vp<0?B:R,2.20);
+  addStay('L46',B,Math.min(4.0,bStarCount*.60)*Math.max(.35,structScale));
+  addStay('L47',R,Math.min(3.2,span*1.05));
+
+  // 9. 當回合封鎖（含 M19／M29 駐場陷阱！）、禁區封鎖、減點與額外輪狀態
+  const oppTrapped=S.round.stuck[opp]||af(opp===R?'M19':'M29');
+  const sideTrapped=S.round.stuck[side]||af(side===R?'M19':'M29');
+  if(oppTrapped)total+=3.2+arLeft*.72;
+  if(sideTrapped)total-=3.2+arLeft*.72;
+  if(S.round.penalty[opp])total+=arLeft*.68;
+  if(S.round.penalty[side])total-=arLeft*.68;
+  if(S.round.extra[side])total+=1.85;
+  if(S.round.extra[opp])total-=1.85;
+  const oppNoP=S.round.noPlace?.[opp]?.length||0,sideNoP=S.round.noPlace?.[side]?.length||0;
+  const oppNoB=S.round.noBattle?.[opp]?.length||0,sideNoB=S.round.noBattle?.[side]?.length||0;
+  if(oppNoP||sideNoP)total+=(oppNoP-sideNoP)*(.45+arLeft*.26);
+  if(oppNoB||sideNoB)total+=(oppNoB-sideNoB)*(.50+arLeft*.22);
+
+  // 10. 後期王牌前置陣地（沂蒙山 L24、津張 L31、錦州 L32、南京+美格 L08）
+  if(S.turn>=5){
+   if(unseenHas('L24')&&!done('L24')&&has(22,R))total+=(side===R?1.50:-1.50);
+   if(unseenHas('L31')&&!done('L31')&&control(12)===R&&control(14)===R)total+=(side===R?2.0:-2.0);
+   if(unseenHas('L32')&&!done('L32')&&control(8)===R)total+=(side===R?1.40:-1.40);
+   if(unseenHas('L08')&&!done('L08')&&control(41)===B&&control(26)===B)total+=(side===B?1.10:-1.10);
+  }
+
+  if(!fast){
+   // 11. 鐵路連通遠援網價值（黃金甜蜜點：前期低、後期關鍵樞紐高、上限 125 避免過度修路！）
+   const railW=(S.turn>=5?.030:S.turn>=3?.018:.010)*Math.max(.35,structScale);
+   const rS=Math.min(125,railReachScore(side)),rO=Math.min(125,railReachScore(opp));
+   total+=(rS-rO)*railW;
+
+   // 12. 警戒 ≤3 非停戰區 ★ 政變和平殺招風險（零配置快速掃描！）
+   if(S.alert<=3){
+    let myCoup=0,oppCoup=0;
+    const midEra=era()===1;
+    for(let idx=0;idx<land.length;idx++){
+     const i=land[idx];
+     if(!star(i)||peace(i))continue;
+     const ds=dice(i);
+     if(ds.length<2)continue;
+     const scanActor=(actor)=>{
+      let bestP=0,oppA=other(actor);
+      for(let ia=0;ia<ds.length;ia++){
+       const a=ds[ia];if(a.c!==actor)continue;
+       for(let ib=0;ib<ds.length;ib++){
+        const b=ds[ib];
+        if(b.c===actor||(actor===B&&b.c===W)||(midEra&&b.c===oppA)||(b.c===R&&protectedRed(i)))continue;
+        if(!coupHasExtra(i,b.c))continue;
+        const margin=a.n+3-b.n+(actor===R&&b.c===Y&&af('M25')?1:0)-(i===30&&actor===R&&af('L11')?2:0)-(b.c===R&&af('E18')?2:0);
+        let ch=0;for(let x=0;x<10;x++)ch+=Math.max(0,Math.min(10,x+margin));
+        ch/=100;if(ch>bestP)bestP=ch
+       }
+      }
+      return bestP
+     };
+     const mc=scanActor(side),oc=scanActor(opp);
+     if(mc>myCoup)myCoup=mc;
+     if(oc>oppCoup)oppCoup=oc
+    }
+    if(S.alert===2){
+     if(leadsNow)total+=myCoup*17.5;
+     else total-=oppCoup*26.5
+    }else if(S.alert===3){
+     if(leadsNow)total+=myCoup*3.5;
+     else total-=oppCoup*4.4
+    }
+   }
+  }
+  return total
+ }
+
+ // 精確隨機期望值：政變 2 分支 Expectimax
+ function masterCoupEV(u,actor=p){
+  const {i,ops,safe}=u,a=dieAt(i,u.a),b=dieAt(i,u.b);
+  if(!a||!b)return {ev:-2500,chance:0};
+  const margin=a.n+ops-b.n+(actor===R&&b.c===Y&&af('M25')?1:0)-(i===30&&actor===R&&af('L11')?2:0)-(b.c===R&&af('E18')?2:0);
+  let chance=0;
+  for(let x=0;x<10;x++)chance+=Math.max(0,Math.min(10,x+margin));
+  chance/=100;
+  const front=violatesFront(actor,i,b.c),extra=coupHasExtra(i,b.c),inTruce=peace(i);
+  const live=S;
+  try{
+   S=cloneSandbox(live);
+   if(front)vp(actor,-1);
+   if(!S.winner){
+    const bd=dieAt(i,u.b);if(bd)bd.c=actor;
+    if(extra){if(inTruce)alertBy(1,1);else alertBy(-1,1)}
+   }
+   const vWin=masterEval(actor),winSnap=S;
+   S=cloneSandbox(live);
+   if(front)vp(actor,-1);
+   if(!S.winner){
+    if(!safe){const ad=dieAt(i,u.a);if(ad)lose(i,ad,6)}
+    if(extra&&inTruce)vp(other(actor),1)
+   }
+   const vLose=masterEval(actor);
+   return {ev:chance*vWin+(1-chance)*vLose,chance,vWin,vLose,winSnap}
+  }finally{S=live}
+ }
+
+ // 會戰全 5 結局 × 警戒升降精確 Expectimax
+ function masterFightOutcomeEV(cur,actor=p){
+  const {i,vs,id}=cur,f=forceData(cur);
+  if(!f.A)return {ev:-2500,winSnap:null};
+  const live=S;
+  const reroll0=actor===R&&af('E18')&&(!af('E10')||af('M27'));
+  const buckets=new Map();
+  const addProb=(x,y,w)=>{
+   const A=Math.max(0,f.A+f.mod+x),D=f.D+y;
+   const {res,major,raises}=battleResult(i,A,D);
+   const dmgA=res===1?Math.max(1,A-2*D):0;
+   const dmgD=res===-1?Math.max(1,D-2*A):res===-2?Math.max(2,D-2*A):0;
+   const key=res+'|'+(raises?1:0)+'|'+(major?1:0);
+   let b=buckets.get(key);
+   if(!b){b={prob:0,dmgA:0,dmgD:0};buckets.set(key,b)}
+   b.prob+=w;b.dmgA+=w*dmgA;b.dmgD+=w*dmgD
+  };
+  for(let x=0;x<10;x++){
+   for(let y=0;y<10;y++){
+    if(reroll0&&x===0){for(let x2=0;x2<10;x2++)addProb(x2,y,.001)}
+    else addProb(x,y,.01)
+   }
+  }
+  let ev=0,bestSnap=null,bestW=-1;
+  const treaty=vs===other(actor)&&af('L36'),front=vs===other(actor)&&af('M31')&&!live.round.m31Paid;
+  try{
+   for(const [key,bk] of buckets){
+    const prob=bk.prob;
+    const [res,raises,major]=key.split('|').map(Number);
+    const dmgA=Math.max(1,Math.round(bk.dmgA/prob));
+    const dmgD=Math.max(1,Math.round(bk.dmgD/prob));
+    S=cloneSandbox(live);
+    if(f.german)S.round.german=true;
+    if(air(cur,i))S.round.air=true;
+    if(front){S.round.m31Paid=true;vp(actor,-1)}
+    if(treaty){cancel('L36');vp(other(actor),2)}
+    if(!S.winner){
+     const curDefs=dice(i).filter(d=>f.def.some(fd=>fd.uid===d.uid));
+     const curAttLocal=of(i,f.own);
+     if(res===2){for(const d of curDefs)d.c=f.own}
+     else if(res===1){
+      let rem=dmgA;curDefs.sort((a,b)=>a.n-b.n);
+      for(const d of curDefs){if(rem<=0)break;const cutN=Math.min(d.n,rem);lose(i,d,cutN);rem-=cutN}
+     }else if(res===0){
+      const n=major?2:1;
+      let r1=n;for(const d of curDefs){if(r1<=0)break;const c1=Math.min(d.n,r1);lose(i,d,c1);r1-=c1}
+      let r2=n;
+      const attSites=unique(f.att.map(([j])=>j)).sort((a,b)=>(a===i?1:0)-(b===i?1:0));
+      for(const sj of attSites)for(const d of of(sj,f.own)){if(r2<=0)break;const c2=Math.min(d.n,r2);lose(sj,d,c2);r2-=c2}
+     }else if(res===-1){
+      let r2=dmgD;
+      const attSites=unique(f.att.map(([j])=>j)).sort((a,b)=>(a===i?1:0)-(b===i?1:0));
+      for(const sj of attSites)for(const d of of(sj,f.own)){if(r2<=0)break;const c2=Math.min(d.n,r2);lose(sj,d,c2);r2-=c2}
+     }else if(res===-2){
+      if(curAttLocal.length&&id!=='M37'){
+       for(const d of curAttLocal){if(sides.includes(vs))d.c=vs;else lose(i,d,6)}
+      }else{
+       let r2=dmgD;
+       for(const sj of unique(f.att.map(([j])=>j)))for(const d of of(sj,f.own)){if(r2<=0)break;const c2=Math.min(d.n,r2);lose(sj,d,c2);r2-=c2}
+      }
+     }
+     if(res>0){
+      merit(actor);
+      if(id==='E20'&&res===2||id==='M15')vp(actor,1);
+      if(id==='L33'||id==='L34')vp(actor,2)
+     }
+     if(res<0&&sides.includes(vs))merit(vs);
+     if(id==='L17'&&res<=0)vp(B,-1);
+     if(raises&&!S.winner)alertBy(1,1);
+     if(!S.winner){
+      if(id==='L10'&&control(19)===B)vp(B,2);
+      if(id==='L32'&&control(8)===R){
+       vp(R,2);
+       for(const ne of area(0))if(ne!==8&&has(ne,B)){
+        let r=2;for(const d of of(ne,B)){if(r<=0)break;const c=Math.min(d.n,r);lose(ne,d,c);r-=c}
+       }
+      }
+     }
+    }
+    const val=masterEval(actor,prob<.12);
+    ev+=prob*val;
+    if(res>=1&&prob>bestW){bestW=prob;bestSnap=S}
+   }
+   return {ev,winSnap:bestSnap}
+  }finally{S=live}
+ }
+
+ // 找最佳支援組合並算會戰 Expectimax
+ function masterBattleEV(u,actor=p){
+  let cur=u,k=0,v;
+  const chain=[cur];
+  while(k++<12&&(v=reinforce(cur))){cur=v;chain.push(cur)}
+  let bestRes=masterFightOutcomeEV(cur,actor),bestCur=cur;
+  const actorLead=actor===R?S.vp:-S.vp;
+  if(chain.length>=2&&S.alert<5&&(actorLead>0||actorLead===0&&S.diplomat===actor)){
+   const cand=chain[chain.length-2];
+   if(forceData(cand).att.some(([j,d])=>d.c===actor)||u.id==='M37'){
+    const alt=masterFightOutcomeEV(cand,actor);
+    if(alt.ev>bestRes.ev+.08){bestRes=alt;bestCur=cand}
+   }
+  }
+  return {...bestRes,bestCur}
+ }
+
+ // 精確隨機期望值：政經動員 2 分支 Expectimax
+ function masterMobilEV(actor=p){
+  const g=S.mob[actor]+1,m=mobil[g];
+  if(!m)return {ev:-2500};
+  const pOk=(10-m[1])/10,pts=m[S.mob[other(actor)]<g?2:3]??0;
+  const live=S;
+  try{
+   S=cloneSandbox(live);
+   S.round.tries[actor]=(S.round.tries[actor]||0)+1;
+   S.mob[actor]=g;
+   if(pts)vp(actor,pts);
+   const vOk=masterEval(actor),okSnap=S;
+   S=cloneSandbox(live);
+   S.round.tries[actor]=(S.round.tries[actor]||0)+1;
+   const vFail=masterEval(actor);
+   return {ev:pOk*vOk+(1-pOk)*vFail,pOk,vOk,vFail,okSnap}
+  }finally{S=live}
+ }
+
+ // 多點放置影響力光束搜尋（Beam Search，強化計分區與華東反全控優先預篩！）
+ function masterPlaceBeam(u,actor=p,beamW=3,topK=5){
+  const live=S;
+  const heldZones=new Set((S.hand[actor]||[]).filter(scoring).map(k=>+k.slice(1)-1));
+  const boardSig=b=>{
+   let s='';
+   for(let i=1;i<=41;i++){
+    const xs=b[i];if(!xs.length)continue;
+    s+=i+':';for(const d of xs)s+=d.c+d.n;s+=';'
+   }
+   return s
+  };
+  try{
+   let beam=[{state:cloneSandbox(live),u:{...u,bonus:(u.bonus||[]).slice()},firstSite:null,val:masterEval(actor,true)}];
+   const doneList=[];
+   const maxSteps=Math.min(7,(u.n||0)+(u.bonus?.length||0));
+   for(let stepIdx=0;stepIdx<maxSteps;stepIdx++){
+    const nextBeam=[],seen=new Map();
+    for(const node of beam){
+     S=node.state;
+     const opts=options(node.u).filter(o=>o.site);
+     if(!opts.length){doneList.push(node);continue}
+     const ranked=opts.map(o=>{
+      const i=o.site,j=o.steps[0];
+      let h=placement(i,j,node.u);
+      if(i<=39){
+       if(star(i)&&control(i)!==actor)h+=.95;
+       if(of(i,actor).some(d=>d.n===6)&&room(i))h+=.75;
+       const z=zone(i);
+       if(heldZones.has(z))h+=.90;
+       if(z===2&&S.turn>=5&&star(i)&&control(i)===other(actor))h+=1.80
+      }
+      return {o,h}
+     }).sort((a,b)=>b.h-a.h).slice(0,stepIdx===0?topK+2:topK);
+     for(const {o} of ranked){
+      const i=o.site,st0=o.steps[0];
+      const stNext=cloneSandbox(node.state);
+      S=stNext;
+      const fresh=st0.newDie||of(i,actor).every(d=>d.n===6);
+      if(fresh&&pool(actor)<=0)continue;
+      if(!addPoint(i,actor,fresh,1,st0.uid))continue;
+      const cost=placeCost(i,actor,node.u.diplomatic),aid=node.u.bonus?.includes(ally(i))?ally(i):null;
+      const nLeft=node.u.n-(aid?Math.max(0,cost-1):cost);
+      const bLeft=aid?node.u.bonus.filter(k=>k!==aid):node.u.bonus.slice();
+      const uNext={...node.u,n:nLeft,bonus:bLeft};
+      const sig=boardSig(stNext.board)+'|'+nLeft+'|'+bLeft.join(',');
+      if(seen.has(sig))continue;
+      const val=masterEval(actor,true);
+      const entry={state:stNext,u:uNext,firstSite:node.firstSite??i,val};
+      seen.set(sig,entry);
+      nextBeam.push(entry)
+     }
+    }
+    if(!nextBeam.length)break;
+    nextBeam.sort((a,b)=>b.val-a.val);
+    beam=nextBeam.slice(0,beamW);
+    for(const nd of beam){
+     if(nd.u.n<=0&&(!nd.u.bonus||!nd.u.bonus.length))doneList.push(nd)
+    }
+   }
+   const finals=doneList.length?doneList:beam;
+   let bestNode=finals[0],bestFull=-Infinity;
+   for(const nd of finals.slice(0,beamW)){
+    S=nd.state;
+    const fv=masterEval(actor,false);
+    if(fv>bestFull){bestFull=fv;bestNode=nd}
+   }
+   return {val:bestFull,firstSite:bestNode.firstSite,state:bestNode.state}
+  }finally{S=live}
+ }
+
+ // 開局 7/6 點自由佈兵協同光束搜尋（結合 T1 實際 8 張手牌！）
+ function masterSetupBeam(u,actor=p){
+  const live=S;
+  const boardSig=(b,used)=>{
+   let s='';
+   for(let i=1;i<=39;i++){
+    const xs=b[i];if(!xs.length)continue;
+    s+=i+':';for(const d of xs)s+=d.c+d.n;s+=';'
+   }
+   return s+'|'+used.length
+  };
+  try{
+   let beam=[{state:cloneSandbox(live),u:{...u,used:(u.used||[]).slice()},firstSite:null,val:masterEval(actor,true)}];
+   const steps=Math.min(7,u.n);
+   for(let k=0;k<steps;k++){
+    const nextBeam=[],seen=new Map();
+    for(const node of beam){
+     S=node.state;
+     const opts=options(node.u).filter(o=>o.site);
+     if(!opts.length)continue;
+     const ranked=opts.map(o=>({o,h:placement(o.site,o.steps[0],node.u)})).sort((a,b)=>b.h-a.h).slice(0,k===0?8:5);
+     for(const {o} of ranked){
+      const i=o.site,stNext=cloneSandbox(node.state);
+      S=stNext;
+      if(!addPoint(i,actor,false,1))continue;
+      const uNext={...node.u,n:node.u.n-1,used:[...node.u.used,i]};
+      const sig=boardSig(stNext.board,uNext.used);
+      if(seen.has(sig))continue;
+      let val=masterEval(actor,true);
+      if(actor===R&&has(26,R))val+=.48;
+      if(actor===R&&has(37,R))val+=.36;
+      if(actor===B&&control(26)===B)val+=.85;
+      if(actor===B&&has(12,B))val+=.45;
+      const entry={state:stNext,u:uNext,firstSite:node.firstSite??i,val};
+      seen.set(sig,entry);nextBeam.push(entry)
+     }
+    }
+    if(!nextBeam.length)break;
+    nextBeam.sort((a,b)=>b.val-a.val);
+    beam=nextBeam.slice(0,4)
+   }
+   return beam[0]
+  }finally{S=live}
+ }
+
+ // 評估在盤面 S1 下，對手 q 僅憑公開資訊所能打出的「最強現實反擊」傷害（2-Ply Adversarial Minimax）
+ function masterOppThreat(stateAfter,actor=p){
+  const opp=other(actor),live=S;
+  try{
+   S=cloneSandbox(stateAfter);
+   if(S.winner)return 0;
+   const oppBase=masterEval(opp,false);
+   const oppOps=S.diplomat===opp&&S.ready?4:3;
+   let maxSwing=0;
+
+   // (a) 對手最強立即政變（抓警戒 2→1 非停戰區 ★ 和平殺與關鍵戰場收編！）
+   const cPairs=coupPairs(coup(opp,land,oppOps));
+   if(cPairs.length){
+    const topC=cPairs.map(pair=>{
+     const m=pair.a.n+oppOps-pair.b.n;
+     const prio=(coupHasExtra(pair.i,pair.b.c)&&!peace(pair.i)&&S.alert<=3?25:0)+(star(pair.i)?5:0)+m;
+     return {pair,prio}
+    }).sort((a,b)=>b.prio-a.prio).slice(0,2);
+    for(const {pair} of topC){
+     const res=masterCoupEV({i:pair.i,a:pair.a.uid,b:pair.b.uid,ops:oppOps,safe:false},opp);
+     const swing=res.ev-oppBase;
+     if(swing>maxSwing)maxSwing=swing
+    }
+   }
+
+   // (b) 對手最強立即會戰（抓門戶洞開與 3:1 全殲！）
+   const bOpts=options(battle(opp,land,oppOps)).filter(o=>o.site);
+   if(bOpts.length){
+    const topB=bOpts.slice(0,8).map(o=>{
+     let cur=o.steps[0],k=0,v;while(k++<8&&(v=reinforce(cur)))cur=v;
+     const f=forceData(cur);
+     return {cur,prio:f.A+f.mod-f.D+(star(o.site)?4:0)}
+    }).sort((a,b)=>b.prio-a.prio).slice(0,2);
+    for(const {cur} of topB){
+     const res=masterFightOutcomeEV(cur,opp);
+     const swing=res.ev-oppBase;
+     if(swing>maxSwing)maxSwing=swing
+    }
+   }
+
+   // (c) 對手快速 3 OP 貪婪放置反撲（偵測戰區支配門檻被對手 1 手搶翻！）
+   {
+    const sP=cloneSandbox(stateAfter);S=sP;
+    let uP=T('place',opp,{n:oppOps,diplomatic:false,bonus:[]});
+    for(let k=0;k<oppOps;k++){
+     const opts=options(uP).filter(o=>o.site);
+     if(!opts.length)break;
+     let bestO=null,hi=-Infinity;
+     for(const o of opts){
+      const i=o.site,cost=placeCost(i,opp,false);
+      let h=(star(i)?2.0:1.0)+(control(i)===actor?1.6:control(i)===null?1.0:.2)+(of(i,opp).some(d=>d.n===6)&&room(i)?1.4:0);
+      if(i<=39&&zone(i)===2&&S.turn>=5&&star(i)&&control(i)!==opp)h+=2.2;
+      h/=Math.max(1,cost);
+      if(h>hi){hi=h;bestO=o}
+     }
+     if(!bestO)break;
+     const i=bestO.site,st0=bestO.steps[0],fresh=st0.newDie||of(i,opp).every(d=>d.n===6);
+     if(fresh&&pool(opp)<=0)break;
+     if(!addPoint(i,opp,fresh,1,st0.uid))break;
+     uP={...uP,n:uP.n-placeCost(i,opp,false)};
+     if(uP.n<=0)break
+    }
+    const swing=masterEval(opp,false)-oppBase;
+    if(swing>maxSwing)maxSwing=swing
+   }
+
+   // (d) 對手最強戰略佈局反制
+   for(const lm of ['revoke','establish']){
+    S=cloneSandbox(stateAfter);
+    const ls=layoutSites(opp,lm,oppOps);
+    if(!ls.length)continue;
+    let bestSite=-1,bestScore=-Infinity;
+    for(const i of ls){
+     const stB=stats(zone(i)),stA=stats(zone(i),{i,on:lm==='establish'});
+     const sc=(stA[opp].pts-stA[actor].pts)-(stB[opp].pts-stB[actor].pts)+(zone(i)===2&&S.turn>=5&&stA[opp].rank===3?25:0);
+     if(sc>bestScore){bestScore=sc;bestSite=i}
+    }
+    if(bestSite>0){
+     const tmp=cloneSandbox(stateAfter);S=tmp;
+     applyField(T('layout',opp,{mode:lm,ops:oppOps}),bestSite);
+     const swing=masterEval(opp,false)-oppBase;
+     if(swing>maxSwing)maxSwing=swing
+    }
+   }
+
+   // (e) 對手持有未見計分牌立即結算的期望威脅（含 L03 華東全控直勝！）
+   S=cloneSandbox(stateAfter);
+   const poolInfo=masterUnseenPool(actor);
+   let scoreThreat=0;
+   for(let z=0;z<4;z++){
+    const ids=['E0'+(z+1),...(S.turn>=5?['L0'+(z+1)]:[])].filter(k=>poolInfo.unseen.has(k));
+    if(!ids.length)continue;
+    const prob=masterHoldProb(ids,poolInfo);
+    const st=stats(z),dOpp=st[opp].pts-st[actor].pts;
+    if(z===2&&S.turn>=5&&ids.includes('L03')&&st[opp].rank===3){
+     scoreThreat=Math.max(scoreThreat,prob*220)
+    }else if(dOpp>0){
+     scoreThreat=Math.max(scoreThreat,prob*dOpp*.55)
+    }
+   }
+   return Math.max(0,Math.min(1800,maxSwing))+scoreThreat
+  }finally{S=live}
+ }
+
+ // 模擬單一 (id, mode) 完整行動（嚴格修正 S.fired 僅於事件實際觸發時寫入，不誤鎖 E08→E10！）
+ function masterSimulateCandidate(live,id,mode,head,opCache=null){
+  const c=CARDS[id].col,n=effective(p,id);
+  const forced=!head&&mustEvent(p,id)&&live.force[p]!==id&&!live.round.stuck[p];
+  const unsafeEv=(cardId,actor)=>['E11','E26','E34','M12','M27','M33','L05','L20','L40','L44','L45'].includes(cardId)||
+   cardId==='E30'&&actor===R||cardId==='L39'&&actor===B||cardId==='M39'&&!room(27)&&[R,B,Y].every(x=>has(27,x));
+
+  const freshBox=(omitId)=>{
+   const sb=cloneSandbox(live,omitId);
+   sb.fired=live.fired.slice();
+   sb.round.m31Paid=false;
+   sb.ai=live.ai;
+   if(id==='C00'){sb.ready=false;sb.diplomat=q}
+   return sb
+  };
+
+  const runEventOnCurrentS=(cardId,actor,isHead)=>{
+   if(S.winner)return 0;
+   if(cardId==='L35'){
+    const ld=actor===R?S.vp:-S.vp;
+    if(ld>5||ld===5&&S.diplomat===actor)win(actor,'劃江而治');
+    else win(other(actor),'劃江而治');
+    return 0
+   }
+   if(cardId==='M27'){S.fired.push('M27');S.active.push('M27');next(put(R,19,R,2));drainDeterministic(2);return 0}
+   if(unsafeEv(cardId,actor)){S.fired.push(cardId);return eventValue(cardId,isHead)/2.20}
+   S.fired.push(cardId);
+   if(CARDS[cardId].stay&&!af(cardId))S.active.push(cardId);
+   if(cardId==='L24'||cardId==='L33')cancel('L46');
+   if(af('M31')&&['E05','E12'].includes(cardId))vp(actor,-1);
+   if(S.winner)return 0;
+   const flow=cardId==='E14'||cardId==='M22'
+    ?[select(actor,cardName(cardId),land.filter(i=>(cardId==='E14'||i!==30)&&room(i)&&(has(i,B)||cardId==='M22'&&has(i,Y))),[put(actor,'@',R,2),step('infiltrate',actor,{i:'@',ops:2,safe:true})])]
+    :effects(cardId,actor,p,isHead);
+   next(flow);
+   let guard=0,missionShift=0;
+   while(!S.winner&&S.q.length&&guard++<96){
+    checkActive();
+    const task=S.q.shift();
+    if(task.type==='do'){if(safeOps.includes(task.op))perform(task);continue}
+    if(task.type==='battle'){
+     const opts=options(task).filter(o=>o.site);
+     if(opts.length){
+      const bestOpt=opts.sort((a,b)=>fightValue(b.steps[0])-fightValue(a.steps[0]))[0];
+      const baseActor=masterEval(task.p);
+      const bRes=masterBattleEV(bestOpt.steps[0],task.p);
+      const deltaActor=bRes.ev-baseActor;
+      missionShift+=task.p===p?deltaActor:-deltaActor
+     }
+     break
+    }
+    if(task.type==='coup'){
+     const opts=options(task).filter(o=>o.site);
+     if(opts.length){
+      const bestOpt=opts.sort((a,b)=>coupValue(b.steps[0].list[0].steps[0])-coupValue(a.steps[0].list[0].steps[0]))[0];
+      const baseActor=masterEval(task.p);
+      const cRes=masterCoupEV(bestOpt.steps[0].list[0].steps[0],task.p);
+      const deltaActor=cRes.ev-baseActor;
+      missionShift+=task.p===p?deltaActor:-deltaActor
+     }
+     break
+    }
+    if(!interactive.includes(task.type))continue;
+    const list=options(task);if(!list.length)continue;
+    const dec=decide(task,2,true),o=list[dec.index];if(!o)continue;
+    if(task.type==='layout'&&task.mode==='shiftField'&&!task.from){S.q.unshift({...task,from:o.site});continue}
+    if(task.type==='layout'||task.type==='draft'){applyField(task,o.site);continue}
+    next(o.steps)
+   }
+   return missionShift
+  };
+
+  const applyForcedDelta=(snapBefore,cardId,actorForEv)=>{
+   const prevS=S;
+   try{
+    S=cloneSandbox(snapBefore);
+    S.fired=snapBefore.fired.slice();
+    const vBefore=masterEval(p);
+    if(unsafeEv(cardId,actorForEv)){
+     S.fired.push(cardId);
+     return {delta:eventValue(cardId,false)/2.20,after:S}
+    }
+    const sh=runEventOnCurrentS(cardId,actorForEv,false);
+    const vAfter=masterEval(p)+sh;
+    return {delta:vAfter-vBefore,after:S}
+   }finally{S=prevS}
+  };
+
+  try{
+   S=freshBox(id==='C00'?null:id);
+
+   // A. 計分牌
+   if(scoring(id)){
+    const z=region(id),st=stats(z),d=st.R.pts-st.B.pts;
+    S.out.push(id);S.fired.push(id);
+    if(id==='L03'&&(st.R.rank===3||st.B.rank===3))win(st.R.rank===3?R:B,'華東全面控制');
+    else if(d)vp(d<0?B:R,Math.abs(d));
+    return {val:masterEval(p),state:S,exact:true}
+   }
+
+   // B. 直接發動事件
+   if(mode==='event'){
+    const actor=sides.includes(c)?c:c===Y?q:p;
+    if(unsafeEv(id,actor)){
+     const base=masterEval(p);
+     S.fired.push(id);
+     return {val:base+eventValue(id,head)/2.20,state:S,exact:false}
+    }
+    const shift=runEventOnCurrentS(id,actor,head);
+    let val=masterEval(p)+shift;
+    if(id==='E14')val+=(actor===p?1.65:-1.65);
+    else if(id==='M22')val+=(actor===p?1.05:-1.05);
+    else if(id==='L30'||id==='L12')val+=extraTurnValue(actor,id,head)/2.20*(actor===p?1:-1);
+    else if(id==='E13'&&head)val+=p===B?3.6:-3.6;
+    return {val,state:S,exact:true}
+   }
+
+   // C. 政經動員（強制敵牌免觸發事件；黃牌照常觸發！）
+   if(mode==='mobil'){
+    const mKey='mobil';
+    let mRes=opCache?.get(mKey);
+    if(!mRes){mRes=masterMobilEV(p);if(opCache)opCache.set(mKey,mRes)}
+    let val=mRes.ev,snap=mRes.okSnap||S;
+    if(forced&&c===Y){
+     const fd=applyForcedDelta(snap,id,q);
+     val+=fd.delta;snap=fd.after
+    }
+    return {val,state:snap,exact:true}
+   }
+
+   // D. 放置影響力
+   if(mode==='place'||mode==='dplace'){
+    const free=p===R&&af('L27')&&!S.round.land&&mode==='place';
+    const uP=T('place',p,{n:id==='C00'?4:n,diplomatic:mode==='dplace',bonus:id==='C00'&&mode==='place'?dip.filter(k=>control(k)===p):[],id});
+    const bKey=id!=='C00'?mode+':'+n+':'+(free?1:0):'';
+    let res1=bKey&&opCache?opCache.get(bKey):null;
+    if(!res1){
+     S=freshBox(id==='C00'?null:id);
+     if(free)S.round.land=true;
+     const bm=masterPlaceBeam(uP,p,3,5);
+     S=bm.state;
+     if(free){next(step('land',p));drainDeterministic(2)}
+     res1={val:masterEval(p),state:S};
+     if(bKey&&opCache)opCache.set(bKey,res1)
+    }
+    let v1=res1.val,st1=res1.state;
+    if(forced){
+     const fd=applyForcedDelta(st1,id,q);
+     v1+=fd.delta;st1=fd.after;
+     if(opCache)opCache.set('fd:'+id,fd.delta);
+     if(!unsafeEv(id,q)&&id!=='C00'&&(c===Y||fd.delta<-1.8)){
+      S=freshBox(id);
+      const evSh=runEventOnCurrentS(id,q,false);
+      if(!S.winner){
+       const bm2=masterPlaceBeam(uP,p,2,4);
+       S=bm2.state;
+       if(free){S.round.land=true;next(step('land',p));drainDeterministic(2)}
+       const v2=masterEval(p)+evSh;
+       if(v2>v1+.15)return {val:v2,state:S,chooseFirst:true,exact:true,forcedDelta:fd.delta}
+      }
+     }
+     return {val:v1,state:st1,chooseFirst:false,exact:true,forcedDelta:fd.delta}
+    }
+    return {val:v1,state:st1,chooseFirst:false,exact:true}
+   }
+
+   // E. 戰略佈局（建立／移除／轉移戰場）
+   if(fieldCost[mode]){
+    const sites=layoutSites(p,mode,n);
+    if(!sites.length)return {val:-2500,state:S,exact:false};
+    const fKey=id!=='C00'&&!(id==='M39'&&mode==='establish')?'layout:'+mode+':'+n:'';
+    let baseRes=fKey&&opCache?opCache.get(fKey):null;
+    if(!baseRes){
+     let bestVal=-Infinity,bestState=S;
+     const cands=[];
+     if(mode==='shiftField'){
+      for(const fr of sites)for(const to of layoutSites(p,'shiftField',n,fr))cands.push({fr,to,h:shiftValue(fr,to)});
+      cands.sort((a,b)=>b.h-a.h);cands.splice(5)
+     }else{
+      for(const i of sites)cands.push({to:i,h:fieldValue(i,mode)});
+      cands.sort((a,b)=>b.h-a.h);cands.splice(5)
+     }
+     for(const cd of cands){
+      S=freshBox(id==='C00'?null:id);
+      applyField(T('layout',p,{id,mode,ops:n,from:cd.fr}),cd.to);
+      const v=masterEval(p);
+      if(v>bestVal){bestVal=v;bestState=S}
+     }
+     baseRes={val:bestVal,state:bestState};
+     if(fKey&&opCache)opCache.set(fKey,baseRes)
+    }
+    let v=baseRes.val,stCur=baseRes.state;
+    const saveM39=id==='M39'&&mode==='establish'&&control(27)===p&&sites.includes(27);
+    if(saveM39){
+     S=freshBox(id);
+     applyField(T('layout',p,{id,mode,ops:n}),27);
+     return {val:masterEval(p),state:S,exact:true}
+    }
+    if(forced){const fd=applyForcedDelta(stCur,id,q);v+=fd.delta;stCur=fd.after}
+    return {val:v,state:stCur,exact:true}
+   }
+
+   // F. 鐵路破修（支援 4 OP 連續兩段！）
+   if(railCost[mode]){
+    const edges=railEdges(p,mode,n);
+    if(!edges.length)return {val:-2500,state:S,exact:false};
+    const rKey=id!=='C00'?'rail:'+mode+':'+n:'';
+    let baseRes=rKey&&opCache?opCache.get(rKey):null;
+    if(!baseRes){
+     const ranked=edges.map(e=>({e,h:railEdgeValue(e,mode)})).sort((a,b)=>b.h-a.h).slice(0,4);
+     const maxSeg=Math.floor(n/railCost[mode]);
+     let bestVal=-Infinity,bestState=S;
+     const tryEdges=list=>{
+      S=freshBox(id==='C00'?null:id);
+      for(const e of list)perform(step('railEdit',p,{e,mode,cost:2}));
+      const v=masterEval(p);
+      if(v>bestVal){bestVal=v;bestState=S}
+     };
+     for(const {e} of ranked)tryEdges([e]);
+     if(maxSeg>=2&&ranked.length>=2){
+      for(let i=0;i<Math.min(3,ranked.length);i++)
+       for(let j=i+1;j<Math.min(4,ranked.length);j++)
+        tryEdges([ranked[i].e,ranked[j].e])
+     }
+     baseRes={val:bestVal,state:bestState};
+     if(rKey&&opCache)opCache.set(rKey,baseRes)
+    }
+    let v=baseRes.val,stCur=baseRes.state;
+    if(forced){const fd=applyForcedDelta(stCur,id,q);v+=fd.delta;stCur=fd.after}
+    return {val:v,state:stCur,exact:true}
+   }
+
+   // G. 會戰
+   if(mode==='battle'){
+    const bKey=id!=='C00'?'battle:'+n:'';
+    let baseRes=bKey&&opCache?opCache.get(bKey):null;
+    if(!baseRes){
+     const bOpts=options(battle(p,land,n,id==='C00'?id:'')).filter(o=>o.site);
+     if(!bOpts.length)return {val:-2500,state:S,exact:false};
+     const topB=bOpts.sort((a,b)=>fightValue(b.steps[0])-fightValue(a.steps[0])).slice(0,3);
+     let bestVal=-Infinity,bestSnap=S;
+     for(const o of topB){
+      const bRes=masterBattleEV(o.steps[0],p);
+      if(bRes.ev>bestVal){bestVal=bRes.ev;bestSnap=bRes.winSnap||S}
+     }
+     baseRes={val:bestVal,state:bestSnap};
+     if(bKey&&opCache)opCache.set(bKey,baseRes)
+    }
+    let v=baseRes.val,snap=baseRes.state;
+    if(forced){const fd=applyForcedDelta(snap,id,q);v+=fd.delta;snap=fd.after}
+    return {val:v,state:snap,exact:true}
+   }
+
+   // H. 政變
+   if(mode==='coup'||mode==='dcoup'){
+    const cKey=id!=='C00'?mode+':'+n:'';
+    let baseRes=cKey&&opCache?opCache.get(cKey):null;
+    if(!baseRes){
+     const cOpts=options(coup(p,mode==='coup'?land:dip,mode==='dcoup'?4:n)).filter(o=>o.site);
+     if(!cOpts.length)return {val:-2500,state:S,exact:false};
+     const topC=cOpts.sort((a,b)=>coupValue(b.steps[0].list[0].steps[0])-coupValue(a.steps[0].list[0].steps[0])).slice(0,3);
+     let bestVal=-Infinity,bestSnap=S;
+     for(const o of topC){
+      const cRes=masterCoupEV(o.steps[0].list[0].steps[0],p);
+      if(cRes.ev>bestVal){bestVal=cRes.ev;bestSnap=cRes.winSnap||S}
+     }
+     baseRes={val:bestVal,state:bestSnap};
+     if(cKey&&opCache)opCache.set(cKey,baseRes)
+    }
+    let v=baseRes.val,snap=baseRes.state;
+    if(forced){const fd=applyForcedDelta(snap,id,q);v+=fd.delta;snap=fd.after}
+    return {val:v,state:snap,exact:true}
+   }
+
+   return {val:masterEval(p)-2,state:S,exact:false}
+  }finally{S=live}
+ }
+
+ // 大師 AI 完整出牌與頭條決策（融合 v6.2 手牌資產負債留強出弱 ＋ v6.3 不誤懲己方強事件 ＋ 解鎖連段前瞻！）
+ function masterPlan(){
+  const head=t.type==='headline',a=legalHand(t);
+  const live=S;
+  const baseEq=masterEval(p);
+  const left=S.ar===9?1:maxAR()-Math.max(0,S.ar)+1;
+  const urgent=!head&&due.length>=left&&a.some(k=>due.includes(k));
+  const mobLeft=(privilege(p,2)?2:1)-(S.round.tries?.[p]||0);
+  const poolInfo=masterUnseenPool(p);
+  const trapRisk=!head&&due.length>0&&left===due.length+1&&
+   (S.turn>=3&&(poolInfo.unseen.has(p===R?'M19':'M29')||p===B&&poolInfo.unseen.has('M22'))||a.includes('M33'));
+
+  // Step 0：先模擬全部候選以取得每張敵方強制牌的「精確 masterEval 事件傷害（forcedDelta）」，
+  // 再精準計算手牌資產／負債（確保動員必優先燒掉真正最致命的敵方駐場核彈如 E18／E09／M19／L34！）
+  const opCache=new Map(),simList=[];
+  for(const id of a){
+   const n=effective(p,id),c=CARDS[id].col,forced=!head&&mustEvent(p,id)&&S.force[p]!==id&&!S.round.stuck[p];
+   const modes=head?['event']:legalModes(p,id);
+   for(const mode of modes){
+    if(!head&&mode==='event'&&(c===p||isExpansion(id))&&eventValue(id,false)<=0&&modes.some(m=>m!=='event'&&m!=='pass'))continue;
+    if(!head&&mode==='pass'&&modes.some(m=>m!=='pass'))continue;
+    const sim=masterSimulateCandidate(live,id,mode,head,opCache);
+    simList.push({id,mode,n,c,forced,sim})
+   }
+  }
+
+  const cardIntrinsic=new Map(),toxicInfo=new Map();
+  const nonScoringHand=a.filter(k=>k!=='C00'&&!scoring(k));
+  const holdSlots=Math.max(0,a.filter(k=>k!=='C00').length-left);
+  if(!head){
+   for(const k of a){
+    if(k==='C00'||scoring(k)){cardIntrinsic.set(k,0);continue}
+    const n=effective(p,k),col=CARDS[k].col;
+    const isForced=mustEvent(p,k)&&S.force[p]!==k&&!S.round.stuck[p];
+    const exactFd=opCache.get('fd:'+k);
+    const heurEv=eventValue(k,false)/2.20;
+    // 僅針對敵方「駐場核彈」（如 E18／E09／E17／M19／M29／L27／L34）採實盤精確淨損，避免普通牌過度消耗高 OP 投入動員！
+    const evV=col===q&&isForced&&CARDS[k].stay&&exactFd!==undefined?Math.min(heurEv,exactFd):heurEv;
+    if(col===q&&isForced){
+     if(evV<-.55)toxicInfo.set(k,evV);
+     const liab=Math.min(0,n*.50+evV);
+     cardIntrinsic.set(k,liab)
+    }else if(col===Y&&isForced){
+     const liab=Math.min(n*.45,n*.50+evV);
+     cardIntrinsic.set(k,liab)
+    }else{
+     const asset=Math.max(n*.54,evV*.68);
+     cardIntrinsic.set(k,asset)
+    }
+   }
+  }
+  const mobToxic=[...toxicInfo.keys()].filter(k=>canMobil(p,effective(p,k)));
+  const safeCount=nonScoringHand.filter(k=>!toxicInfo.has(k)).length;
+  const econW=head?0:Math.min(.72,.26+.09*Math.min(5,left-1));
+
+  const actions=[];
+  for(const {id,mode,n,c,forced,sim} of simList){
+    let v=sim.val;
+    const rawValue=v;
+
+    if(scoring(id)&&urgent&&v<2200){
+     v=2200+Math.max(-200,Math.min(200,v-baseEq))
+    }else if(Math.abs(v)<1800){
+     if(!head){
+      const intr=cardIntrinsic.get(id)||0;
+      if(mode==='event'){
+       if(!scoring(id))v-=n*.34*econW
+      }else if(mode==='mobil'&&toxicInfo.has(id)){
+       const canHold=S.turn<7&&holdSlots>0&&safeCount>=left-due.length&&toxicInfo.size<=holdSlots;
+       v-=intr*(canHold?.58:.95)
+      }else if(forced&&toxicInfo.has(id)){
+       const canBurn=mobLeft>0&&canMobil(p,n);
+       const canHold=S.turn<7&&left>=2&&holdSlots>0&&safeCount>=left-due.length;
+       if(canBurn)v-=2.4;
+       else if(canHold)v-=Math.min(3.6,-toxicInfo.get(id)*.56);
+       else v-=intr*econW
+      }else{
+       v-=intr*econW
+      }
+
+      if(mode!=='event'){
+       if(mode==='mobil'&&mobLeft===1&&mobToxic.length&&c!==q)v-=3.4;
+       if(due.length>0&&forced&&id===(p===R?'M19':'M29')&&mode!=='mobil')v-=left<=due.length+2?2200:26;
+       if(due.length>0&&left<=due.length+1&&id==='M33')v-=18
+      }
+      if(scoring(id)&&!urgent){
+       const z=region(id),st=stats(z),pot=left>=due.length+2?scoreSetupPotential(id,a):0;
+       if(pot>=3.5&&!trapRisk)v-=Math.min(3.4,pot*.40);
+       else if(trapRisk)v+=3.2;
+       else if(st[p].rank>=2&&(st[p].n-st[q].n===1||area(z).some(i=>star(i)&&control(i)===p&&has(i,q)&&!protectedField(i,q))))v+=1.35
+      }
+      if(id==='C00')v-=(S.turn===7?1.85:S.turn===6?.85:.55)
+     }else{
+      if(!scoring(id))v+=(p===R?n*.14:n*.04)+(c===p&&n===0?.80:0)+(p===R&&n>=4?.22:0);
+      if(p===R&&S.turn<=2&&poolInfo.unseen.has('E13')&&!(privilege(R,4)&&S.heads[B])){
+       const e13P=masterHoldProb(['E13'],poolInfo);
+       if(!scoring(id)&&CARDS[id].once&&c===R&&v-baseEq>1.5)v-=e13P*(v-baseEq)*.58
+      }
+      if(privilege(p,4)&&S.heads[q]){
+       const oppH=S.heads[q];
+       if(oppH==='E13')v=scoring(id)?baseEq+8:baseEq-(v-baseEq)-n*.4;
+       else if(id==='E13')v=baseEq+Math.max(0,-eventValue(oppH,true)/2.20)+1.5;
+       else{
+        const myPrio=scoring(id)?-1:CARDS[id].ops,oppPrio=scoring(oppH)?-1:CARDS[oppH].ops;
+        if(myPrio>oppPrio||myPrio===oppPrio&&p===R)v+=.75
+       }
+      }
+     }
+    }
+
+    actions.push({
+     id,mode:sim.chooseFirst?'choose':mode,origMode:mode,v,raw:rawValue,state:sim.state,exact:sim.exact,
+     evaluation:audit?{ops:n,raw:rawValue,adjusted:v,forced:!!forced}:undefined
+    })
+  }
+
+  // ==================== 第二階段：對頂尖候選執行 2 層對抗搜尋（我方 A → 對手最強反擊 B）＋解鎖／計分連段 ====================
+  const noInstantWin=!actions.some(x=>x.v>=1800);
+  if(!forecast&&actions.length>=2&&noInstantWin){
+   const sorted=[...actions].sort((x,y)=>y.v-x.v);
+   const topV=sorted[0].v;
+   const chosenPool=[],seenKey=new Set();
+   const addCand=cand=>{
+    const key=cand.id+':'+cand.origMode;
+    if(seenKey.has(key))return;
+    seenKey.add(key);chosenPool.push(cand)
+   };
+   for(const cand of sorted){
+    if(chosenPool.length>=4)break;
+    if(chosenPool.length>=2&&cand.v<topV-3.4)break;
+    addCand(cand)
+   }
+   const modesHave=new Set(chosenPool.map(x=>x.origMode));
+   const modeList=['event','mobil','battle','coup','shiftField','establish','revoke','breakRail','repairRail',...(a.includes('C00')?['dplace']:[])];
+   for(const mCat of modeList){
+    if(chosenPool.length>=6)break;
+    if(modesHave.has(mCat))continue;
+    const alt=sorted.find(x=>x.origMode===mCat&&x.v>=topV-4.2);
+    if(alt){addCand(alt);modesHave.add(mCat)}
+   }
+   // 手中計分牌、前置解鎖牌（E08）、外交開鎖牌（C00 dplace）必進 2 層對抗檢驗！
+   for(const k of due){
+    const sc=sorted.find(x=>x.id===k);if(sc)addCand(sc)
+   }
+   if(a.includes('E08')&&a.includes('E10')){const e8=sorted.find(x=>x.id==='E08'&&x.origMode==='event');if(e8)addCand(e8)}
+   if(a.includes('C00')&&a.some(k=>['L22','L37','M16','M36'].includes(k))){const dp=sorted.find(x=>x.id==='C00'&&x.origMode==='dplace');if(dp)addCand(dp)}
+
+   const advWeight=S.alert<=3||S.turn>=6?.50:.36;
+   const isFinalHalf=!head&&S.turn===7&&S.ar>=maxAR()&&p===B&&!S.round.extra.R&&!privilege(R,8);
+   const beforeByKey=new Map(),beforeBestCard=new Map();
+   for(const x of sorted){
+    beforeByKey.set(x.id+':'+x.origMode,x.raw);
+    if(!beforeBestCard.has(x.id)||x.raw>beforeBestCard.get(x.id))beforeBestCard.set(x.id,x.raw)
+   }
+
+   const oppThreatCache=new Map();
+   const eastDanger=S.turn>=5&&!S.out.includes('L03')&&!S.discard.includes('L03')&&stats(2)[q].rank===3;
+   for(const cand of chosenPool){
+    if(!cand.state||cand.state.winner)continue;
+    if(!isFinalHalf){
+     let oppDmg=oppThreatCache.get(cand.state);
+     if(oppDmg===undefined){oppDmg=masterOppThreat(cand.state,p);oppThreatCache.set(cand.state,oppDmg)}
+     // 若事件屬 unsafeEv 未直接改寫盤面副本，略為折減以避免對未更新盤面重複懲罰
+     const threatScale=!cand.exact&&cand.origMode==='event'?.75:1;
+     cand.v-=advWeight*oppDmg*threatScale;
+     if(cand.evaluation)cand.evaluation.oppThreat=oppDmg
+    }
+    if(!head&&left>=2&&a.length>=2){
+     const remIds=a.filter(k=>k!==cand.id&&k!=='C00').filter(k=>
+      scoring(k)||isExpansion(k)||!canEvent(p,k)||
+      ['E08','E10','E37','E38','L22','L24','L31','L32','L33','L34','L37','L46','L47','L48','M15','M20','M26','M34'].includes(k)||
+      (cand.origMode==='breakRail'||cand.origMode==='repairRail')&&effective(p,k)>=3||
+      (eastDanger&&cand.origMode==='revoke'&&effective(p,k)>=2)
+     ).slice(0,2);
+     if(remIds.length){
+      try{
+       S=cloneSandbox(cand.state);
+       S.fired=cand.state.fired.slice();
+       S.ar=Math.min(maxAR(),Math.max(1,live.ar)+1);
+       const s1Base=masterEval(p);
+       let maxCombo=0,negScore=0;
+       for(const bId of remIds){
+        const bMode=scoring(bId)?'event'
+         :eastDanger&&cand.origMode==='revoke'&&layoutSites(p,'revoke',effective(p,bId)).length?'revoke'
+         :canEvent(p,bId)&&(CARDS[bId].col===p||CARDS[bId].col===W)?'event'
+         :(cand.origMode==='breakRail'||cand.origMode==='repairRail')?'battle':'event';
+        if(bMode==='event'&&!scoring(bId)&&!canEvent(p,bId))continue;
+        const bSim=masterSimulateCandidate(S,bId,bMode,false);
+        const afterEdge=bSim.val-s1Base;
+        // 支援「原本不可發動、經第一手解鎖後變為合法」的前置連段（如 E08→E10、C00 dplace→L22）！
+        const prevRaw=beforeByKey.get(bId+':'+bMode)??beforeBestCard.get(bId)??baseEq;
+        const beforeEdge=prevRaw-baseEq;
+        const delta=Math.max(-16,Math.min(16,afterEdge-beforeEdge));
+        if(delta>maxCombo)maxCombo=delta;
+        if(scoring(bId)&&delta<0)negScore+=delta
+       }
+       cand.v+=maxCombo*.52+negScore*.70
+      }finally{S=live}
+     }
+    }
+   }
+  }
+
+  const chosen=actions[best(actions,x=>x.v,0)];
+  return {kind:'play',id:chosen.id,mode:chosen.mode}
+ }
+
+ // 大師 AI 全方位子決策引擎
+ function masterDecide(){
+  if(t.type==='message'||(t.type==='setup'&&!t.n))return {kind:'accept'};
+  if(t.type==='extra'){
+   if(!mine.length)return {kind:'accept'};
+   if(due.length>0)return {kind:'extra'};
+   const live=S;
+   try{
+    const base=masterEval(p);
+    let bestV=-Infinity;
+    for(const id of mine){
+     for(const mode of legalModes(p,id)){
+      if(mode==='pass')continue;
+      const sim=masterSimulateCandidate(live,id,mode,false);
+      if(sim.val>bestV)bestV=sim.val
+     }
+    }
+    return {kind:bestV>base+.35?'extra':'accept'}
+   }finally{S=live}
+  }
+  if(t.type==='headline'||t.type==='turn')return masterPlan();
+
+  const list=options(t);
+  if(list.length<=1)return {kind:'choose',index:0};
+  if(t.type==='menu'&&['coup','fight'].includes(list[0]?.steps[0]?.op))return {kind:'choose',index:0};
+
+  if(t.type==='place'){
+   const res=masterPlaceBeam(t,p,4,6);
+   const idx=list.findIndex(o=>o.site===res.firstSite);
+   if(idx>=0)return {kind:'choose',index:idx}
+  }
+
+  if(t.type==='setup'){
+   const res=masterSetupBeam(t,p);
+   const idx=list.findIndex(o=>o.site===res.firstSite);
+   if(idx>=0)return {kind:'choose',index:idx}
+  }
+
+  if(t.type==='draft'){
+   const live=S;
+   return {kind:'choose',index:best(list,o=>{
+    try{
+     S=cloneSandbox(live);
+     applyField(t,o.site);
+     let v=masterEval(p);
+     const nextDrafter=draftOrder[S.fields.length];
+     if(nextDrafter===q){
+      const oppSites=draftSites(q);
+      if(oppSites.length){
+       const oppBase=masterEval(q);
+       let oppSwing=0;
+       const topOpp=oppSites.map(i=>{
+        const stB=stats(zone(i)),stA=stats(zone(i),{i,on:true});
+        return {i,h:(stA[q].pts-stA[p].pts)-(stB[q].pts-stB[p].pts)+(control(i)===q?1.2:0)}
+       }).sort((a,b)=>b.h-a.h).slice(0,4);
+       for(const {i} of topOpp){
+        S=cloneSandbox(live);applyField(t,o.site);
+        applyField(T('draft',q),i);
+        const sw=masterEval(q)-oppBase;
+        if(sw>oppSwing)oppSwing=sw
+       }
+       v-=.45*oppSwing
+      }
+     }
+     return v
+    }finally{S=live}
+   },0)}
+  }
+
+  if(t.type==='battle'){
+   const pre=list.map((o,idx)=>({idx,o,h:o.site?fightValue(o.steps[0]):-1e9})).sort((a,b)=>b.h-a.h).slice(0,6);
+   const topSet=new Set(pre.map(x=>x.idx));
+   return {kind:'choose',index:best(list,(o,idx)=>o.site&&topSet.has(idx)?masterBattleEV(o.steps[0],p).ev:-2500,0)}
+  }
+
+  if(t.type==='coup'){
+   const pre=list.map((o,idx)=>({idx,o,h:o.site?coupValue(o.steps[0].list[0].steps[0]):-1e9})).sort((a,b)=>b.h-a.h).slice(0,6);
+   const topSet=new Set(pre.map(x=>x.idx));
+   return {kind:'choose',index:best(list,(o,idx)=>o.site&&topSet.has(idx)?masterCoupEV(o.steps[0].list[0].steps[0],p).ev:-2500,0)}
+  }
+
+  if(t.type==='support'){
+   const fNow=forceData(t),mandatory=!fNow.att.some(([j,d])=>d.c===p)&&t.id!=='M37';
+   const liveLead=p===R?S.vp:-S.vp;
+   if(!mandatory&&S.alert<5&&(liveLead>0||liveLead===0&&S.diplomat===p)){
+    const fightIdx=list.findIndex(o=>o.steps[0]?.op==='fight');
+    const stopEV=masterFightOutcomeEV(t,p).ev;
+    let bestIdx=fightIdx>=0?fightIdx:0,bestEV=stopEV;
+    for(let i=0;i<list.length;i++){
+     const j=list[i].steps[0];
+     if(j?.type!=='support')continue;
+     const candEV=masterFightOutcomeEV(j,p).ev;
+     if(candEV>bestEV+.05){bestEV=candEV;bestIdx=i}
+    }
+    return {kind:'choose',index:bestIdx}
+   }
+  }
+
+  if(['layout','rail','damage','gain','split','merge','convertPick','transfer'].includes(t.type)){
+   const live=S;
+   return {kind:'choose',index:best(list,o=>{
+    if(!o.site&&!o.steps.length)return masterEval(p);
+    try{
+     S=cloneSandbox(live);
+     if(t.type==='layout'){
+      if(t.mode==='shiftField'&&!t.from){
+       const dests=layoutSites(p,'shiftField',t.ops,o.site);
+       if(!dests.length)return -2500;
+       const topD=dests.map(to=>({to,h:shiftValue(o.site,to)})).sort((a,b)=>b.h-a.h).slice(0,5);
+       let hi=-Infinity;
+       for(const {to} of topD){
+        S=cloneSandbox(live);applyField({...t,from:o.site},to);
+        const v=masterEval(p);if(v>hi)hi=v
+       }
+       return hi
+      }
+      applyField(t,o.site);
+      return masterEval(p)
+     }
+     next(o.steps);
+     drainDeterministic(2);
+     return masterEval(p)
+    }finally{S=live}
+   },0)}
+  }
+
+  if(t.type==='select'||t.type==='menu'){
+   const allSafe=list.every(o=>!o.steps.length||o.steps.every(j=>!j||j.type==='do'&&safeOps.includes(j.op)||['gain','damage','split','merge','layout','select'].includes(j.type)));
+   if(allSafe){
+    const live=S;
+    return {kind:'choose',index:best(list,o=>{
+     try{
+      S=cloneSandbox(live);
+      if(o.steps.length){next(o.steps);drainDeterministic(2)}
+      return masterEval(p)+(o.steps.length?0:.001)
+     }finally{S=live}
+    },0)}
+   }
+  }
+  return null
+ }
+ if(master&&!forecast){
+  const mRes=masterDecide();
+  if(mRes)return mRes
+ }
  if(forecast&&(t.type==='battle'||t.type==='coup')){
   const choices=options(t);
   if(!choices.length)return {value:0};
@@ -1666,7 +2937,7 @@ function applyDecision(d){
  switch(d.kind){
   case 'accept':{
    let t=now();
-   if(t.private&&S.ai?.side===t.p&&S.ai.level===2){
+   if(t.private&&S.ai?.side===t.p&&S.ai.level>=2){
     const seen=S.ai.intel?.turn===S.turn?S.ai.intel.scores:[];
     S.ai.intel={turn:S.turn,scores:unique([...seen,...t.cards.filter(scoring)])}
    }
