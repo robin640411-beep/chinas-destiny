@@ -39,9 +39,44 @@ function late(tail,draw='E01'){
  S.q=[step('draw',R),...tail,T('finish',R)];run()
 }
 late([]);assert(!S.winner);assert(S.round.seen.includes('E01'));
-late([turn(R)]);assert(!S.round.seen.includes('E01'));play(R,'E35','place');run();
-while(!S.winner&&now().type==='place')choose(options().length-1);
-assert.equal(S.winner,B);
+late([turn(R)]);assert(!S.round.seen.includes('E01'));
+assert.deepEqual(legalHand(now()),['E01']);
+assert.throws(()=>play(R,'E35','place'),/計分牌/);
+assert.throws(()=>play(R,'C00','dplace'),/外交牌/);
+play(R,'E01','event');run();accept();assert(!S.winner);
+// 倒數兩輪持有兩張計分牌時提前鎖定非計分牌與外交牌；L05／M33 指定用點牌不得阻擋必打計分牌。
+fresh(48);S.turn=1;S.ar=5;S.hand={R:['E01','E02','E35'],B:[]};S.diplomat=R;S.ready=true;
+S.q=[turn(R),T('finish',R)];run();
+assert.deepEqual(legalHand(now()),['E01','E02']);
+assert.throws(()=>play(R,'E35','place'),/計分牌/);
+fresh(49);S.turn=5;S.ar=8;S.hand={R:['L01','L26'],B:[]};S.force.R='L26';
+S.q=[turn(R),T('finish',R)];run();
+assert.deepEqual(legalHand(now()),['L01']);
+// 動員第 8 格特權：對手無法追平時開放先出非計分牌留待 AR9；對手仍在第 7 格且可追平時必須先打計分牌防被抵銷。
+fresh(52);S.turn=5;S.ar=8;S.hand={R:['L01','L26'],B:['L19']};S.mob={R:8,B:6};S.ready=false;
+S.q=[turn(R),T('finish',R)];run();
+assert.deepEqual(legalHand(now()),['L01','L26']);
+S.mob.B=7;S.round.tries.B=0;
+assert.deepEqual(legalHand(now()),['L01']);
+S.round.tries.B=1;
+assert.deepEqual(legalHand(now()),['L01','L26']);
+// 四級 AI 持有計分牌倒數時，絕不自踩 M19／M29 封鎖，亦不在 M27 倒數無餘裕時棄牌抽牌。
+for(const lv of [0,1,2,3]){
+ fresh(53+lv);for(const i of [8,19,20,36])choose(options().findIndex(o=>o.site===i));
+ S.turn=5;S.ar=7;S.hand={R:['L03','M19','L18'],B:[]};S.ready=false;S.mob={R:3,B:3};S.round.tries.R=1;
+ S.q=[turn(R),msg(R,'stop','')];run();
+ const d=decide(now(),lv);
+ assert.notEqual(d.id,'M19','level '+lv+' must not self-trap with M19 while holding scoring card');
+ fresh(63+lv);for(const i of [8,19,20,36])choose(options().findIndex(o=>o.site===i));
+ S.turn=3;S.ar=6;S.hand={R:['E01','M14'],B:[]};S.ready=false;
+ S.q=[playEvent(R,'M27'),msg(R,'stop','')];run();
+ assert.equal(now().type,'menu');
+ const mPick=decide(now(),lv);
+ assert.equal(options(now())[mPick.index].label,'保留','level '+lv+' must not draw via M27 with 0 spare ARs');
+}
+// 若最後一輪手上有兩張計分牌（僅能打出一張），回合末仍留存者依法判負。
+fresh(54);S.turn=4;S.ar=7;S.hand={R:['E01','E02'],B:[]};S.q=[turn(R),T('finish',R)];run();
+play(R,'E01','event');run();accept();assert.equal(S.winner,B);
 late([T('advanceAR',R),msg(R,'stop','')]);assert(!S.winner);
 function extraCase(trap=false){
  fresh(46);S.turn=4;S.ar=7;S.hand={R:['E35'],B:[]};S.deck=['E01'];S.mob.R=8;

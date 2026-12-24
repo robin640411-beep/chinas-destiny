@@ -189,14 +189,19 @@ function panel(){
   if(t.rolls)h+='<div class="rolls">'+t.rolls.map(([k,x])=>'<i class="ten '+k+'">'+x+'</i>').join('')+'</div>';
   if(t.cards?.length)h+='<div class="reveal">'+t.cards.map(id=>btn('card:'+id,printed(id))).join('')+'</div>';
   if(t.type==='message')h+=(t.battleLog!=null?btn('battleLog:'+t.battleLog,icon('log')+' 查看會戰詳情','sub wide'):'')+btn('accept','繼續','primary wide');
-  else if(t.type==='extra')h+=(S.hand[p].some(k=>scoring(k)&&!S.round.seen.includes(k))?'<p class="warning">仍有計分牌。若放棄這次合法出牌機會，回合末留牌將判負。</p>':'')+btn('extra','使用額外行動輪','primary wide')+btn('accept','保留手牌','sub wide');
+  else if(t.type==='extra'){
+   const mustExtra=dueScores(p).length>0&&!(blockedByTrap(p)&&S.hand[p].some(id=>!scoring(id)&&effective(p,id)>=2));
+   h+=(mustExtra?'<p class="warning">手中仍有必打計分牌，已鎖定「保留手牌」，須使用額外行動輪打出計分牌。</p>':'')+btn('extra','使用額外行動輪','primary wide')+(mustExtra?'':btn('accept','保留手牌','sub wide'))
+  }
   else if(t.type==='headline'){
    h+='<p>從手牌暗選一張。雙方亮牌後只結算事件，印製點數高者先行，計分牌最後，同點紅方優先。'+(era()===2?'受降後黃牌只能用點數，不能作頭條。':'')+'</p>';
    if(privilege(p,4)&&S.heads[other(p)])h+=btn('card:'+S.heads[other(p)],'破譯頭條 · '+cardName(S.heads[other(p)]),'sub wide')
   }else if(t.type==='turn'){
-   h+='<p>'+(S.round.stuck[p]?'封鎖中，僅可打出計分牌（回合末自動解除）。':S.hand[p].includes(S.force[p])?'本輪須使用指定牌的行動點數。':'點選手牌查看事件與可用行動。'+['前期會戰不能攻打黃骰。','抗戰期間，常規會戰只能攻打黃骰。','日本已投降，黃星事件失效。'][era()])+'</p>';
+   const lockScore=mustPlayScoring(p);
+   h+='<p>'+(S.round.stuck[p]?'封鎖中，僅可打出計分牌（回合末自動解除）。':lockScore?'剩餘出牌輪數與必打計分牌數相同，非計分牌已鎖定為留牌。':S.hand[p].includes(S.force[p])?'本輪須使用指定牌的行動點數。':'點選手牌查看事件與可用行動。'+['前期會戰不能攻打黃骰。','抗戰期間，常規會戰只能攻打黃骰。','日本已投降，黃星事件失效。'][era()])+'</p>';
    h+=ongoingRules(p);
-   if(S.hand[p].some(scoring))h+='<div class="warning">回合結束前須打出所有計分牌。</div>';
+   if(lockScore)h+='<div class="warning">請先打出計分牌（其餘手牌已自動鎖定為本回合留牌）。</div>';
+   else if(S.hand[p].some(scoring))h+='<div class="warning">回合結束前須打出所有計分牌。</div>';
    if(S.last)h+=btn('card:'+S.last,'最近出牌　'+cardName(S.last),'sub wide');
    if(!S.ai&&S.round.recent!=null)h+=btn('log',shortReport(S.log.slice(S.round.recent)).join('<br>'),'recap')
   }else{
@@ -261,7 +266,7 @@ function card(id,canUse=true){
  else if(t?.type==='headline'&&era()===2&&c.col===Y)h='<p>日本已投降，黃牌僅能在行動輪使用點數。</p>';
  else if(t?.type==='headline'&&['C00','E34'].includes(id))h='<p>此牌不可作為頭條。</p>';
  else if(t?.type==='turn'&&!canUse)h='';
- else if(t?.type==='turn'&&!playable)h='<p>此牌目前無法打出。</p>';
+ else if(t?.type==='turn'&&!playable)h=mustPlayScoring(p)?'<p class="warning">剩餘出牌輪數僅夠打出計分牌，此牌已鎖定為本回合留牌，請先打出計分牌。</p>':'<p>此牌目前無法打出。</p>';
  if(id==='C00')h='<p>外交牌由'+faction(S.diplomat)+'另持。開局、轉交及翻正後均不計入手牌上限。</p>'+h;
  let a=c.col;
  popup('<div class="inspectCard">'+printed(id)+'<div><div class="kicker">'+id+'　'+(a==='S'?'戰區計分':a==='D'?'常駐外交':a===W?'中立':title[a])+'</div><h2>'+cardName(id)+'</h2><div class="tags">'+(scoring(id)?'不可留手':id==='C00'?'外交 4 Ops ／ 外援 '+n+' Ops':'行動值 '+n+' Ops')+(c.stay?'　持續駐場':c.once?'　事件後移出':'')+'</div>'+h+'</div></div>','cardModal')
@@ -284,6 +289,7 @@ function expansionGallery(){
 }
 function changelog(){
  const items=[
+  ['平衡修訂','廢牌重製（M31／M37／L11）與 100 局大師 AI 平衡校準','依據 200 局實戰冷門牌體檢結果，補強三張主動發動率偏低之歷史事件牌，並以 100 局大師 AI（R3 vs B3）驗證通過：① M31《抗日民族統一戰線》改為發動方於己骰格自由分配 ＋2 點並獲 ＋1 VP、對手 ＋1 點（主動發動率 2.8% → 15.3%，合法中期 19.0%）；② M37《地方實力派抗戰起義》放寬可選白骰格或鄰近日軍空槽起義，會戰獲 ＋2 修正且可帶 1 格相鄰己軍協攻，獲勝得 ＋1 戰功、＋1 VP 並於會戰格放 1 點己方影響力，紅白同格另可選 2 OP 安全政變（主動發動率 0% → 46.4%，抗戰期 57.7%）；③ L11《古寧頭與登步島大捷》改為於上海／杭州／台灣自由分配 3 點藍骰並可於其中 1 處拆骰 1 次，維持無無條件 VP（藍主動發動率 26.3%、紅動員壓制達 52.2%）。100 局大師對戰實測總勝率 47:53、後期 40:39、第 7 回合紅優 27:19（均分 ＋6.74 VP），全 128 張牌零廢牌。'],
   ['大師 AI','新增第四難度「大師 AI（v6.6）」：對抗搜尋、手牌經濟與統一勝率估值','① 新增「大師」難度（大廳對戰、AI 觀戰與快速模擬皆可選用），嚴格遵守零隱藏資訊作弊與零預擲亂數。② 導入統一淨 VP 勝率估值函數（整合實時國運、未見計分機率、T3–T4 1945 受降後四大戰區精確投射、L03 華東全控與雙步連環拆星、全警戒 5↔1 梯度與藍方前中期搶停戰時鐘、M19／M29 陷阱、第 7 回合精確終局計分與鐵路遠援網）。③ 導入卡牌驅動遊戲（CDG）手牌資產／負債經濟模型：針對敵方強制駐場核彈（如 E18／E09／E17／M19／L34）以實盤模擬精確計算淨損並優先以動員清除，同時留強出弱並準時釋放己方王牌事件；多點放置改採光束搜尋（Beam Search）規劃完整 n OP 組合，會戰／政變／動員全面採用全分支精確期望值展開。④ 頂尖候選執行 2 層敵方反擊對抗搜尋（預判對手最強政變／會戰／放點／改星／未見計分反制）與前置開鎖／計分連段前瞻，並自動比對強制敵牌「先行動 vs 先事件」雙順序。'],
   ['規則與 AI','停戰區開放政變與支援、事件會戰破例 ＆ 全難度鐵路破修 AI','① 停戰區仍禁止主動發動會戰，但開放進行政變與向外派兵支援（含攻方遠援與守方協防）。② 政變額外影響僅適用 ★ 戰場格且目標非白骰：非停戰區成功警戒 −1、失敗無額外懲罰；停戰區成功警戒 ＋1（上限 5）、失敗（含平手）對手 ＋1 VP（抗戰中期對黃骰同樣適用）；紅方對白骰政變不論何時何區、成敗皆無額外影響。③ 卡牌事件觸發之會戰可凌駕停戰區與鎖區限制，且攻方可派兵支援、守方不得派兵協防。④ 修正全難度 AI 鐵路破修估值與抗戰中期（T3–T4）目標判定，入門／標準／進階與紅藍雙方皆會合理執行破壞與修復。'],
   ['平衡修訂','1945 日本投降與後期 VP 卡牌調整','① 第 4 回合末受降改為：東北撤黃並於有黃格各放紅 1；關內撤黃並於有黃格各放藍 1（每格上限 1，不再按黃骰顆數疊加）；台灣撤黃放藍 2，M17《開羅宣言》駐場再放藍 1。② 後期卡牌 VP 調整：L08《中美商約》改為同時控制美國外交格與南京才獲 +1 VP；L11《古寧頭》移除無條件藍 +1 VP；L32《遼瀋戰役》控制錦州另加紅 +2 VP；L34《百萬雄師過大江》會戰獲勝另加紅 +2 VP。同步更新 4 張卡面、正式規則書第 7／8 頁、速查表與互動教學。100 局進階對戰實測由 47:53 轉為 58:42，呈現「前期藍強（T1–T4 15:4）→ 後期紅反攻（T5–T7 54:27）」。'],

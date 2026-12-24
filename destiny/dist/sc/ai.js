@@ -227,6 +227,8 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
     }
    }
   }
+  if(u.type==='gain'&&u.after?.some(s=>s.type==='split')&&room(i)&&c===p&&changed(i,p)!==who(i)&&(power(i,p)+(j.n||1)>=2||u.n>=2))
+   v+=.55*Math.max(0,swing(i,changed(i,p))+severBonus(i,changed(i,p)));
   if(u.type==='setup'){
    if(p===R&&[19,38].includes(i)&&power(i,p)<2)v+=1.05;
    if(p===B&&[26,37,27].includes(i)&&who(i)!==p)v+=1.18;
@@ -276,7 +278,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
  // 支援只新增不撤回。每一步以同一组合法性检查和战力修正比较。
  function reinforce(u,record=null){
   const f=forceData(u),mandatory=!f.att.some(([j,d])=>d.c===p)&&u.id!=='M37';
-  if(u.id==='M37'||easy&&!mandatory&&u.a.length>=2)return null;
+  if(easy&&!mandatory&&u.a.length>=2)return null;
   let choice=null,high=mandatory?-Infinity:0;
   const tryAdd=v=>{
    let g=forceData(v),delta=g.A+g.mod-f.A-f.mod;
@@ -284,7 +286,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
    if(delta>high){choice=v;high=delta}
   };
   for(let j of cached('bsup:'+u.p+':'+u.i+':'+(u.local?1:0)+':'+u.id,()=>baseSupport(u,u.i))){
-   if(u.a.includes(j)||u.origin===j)continue;
+   if(u.a.includes(j)||u.id!=='M37'&&u.origin===j)continue;
    let a=[...u.a,j];if(supportOK(u,u.i,a))tryAdd({...u,a})
   }
   if(!mandatory&&u.id==='M15'&&!u.white)for(let j of near[u.i])if(has(j,W))tryAdd({...u,white:j});
@@ -292,7 +294,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
  }
  function fightValue(u){
   const {i,vs,id}=u;
-  return cached('fv:'+i+':'+vs+':'+u.limit+':'+id+':'+(u.origin||0)+':'+(u.mod||0)+':'+(u.local?1:0)+':'+(u.allNear?1:0),()=>{
+  return cached('fv:'+i+':'+vs+':'+u.limit+':'+id+':'+(u.origin||0)+':'+(u.mod||0)+':'+(u.local?1:0)+':'+(u.allNear?1:0)+(id==='M37'?':'+power(u.origin,W):''),()=>{
    let cur=u,k=0,v;
    while(k++<42&&(v=reinforce(cur)))cur=v;
    const f=forceData(cur);
@@ -304,7 +306,10 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
    const meritCap=horizon&&S.merit[p]>=5;
    const meritV=meritCap?.25:2.48+(!safeLead&&S.merit[p]===0?1.15:0);
    const wipe2=captures<=2?.6*(surrenderDelta(i,null,vs,true)+anchorLockBonus(i,vs,count(i,vs)===1)):0;
-   const outcomes=[-2.4-power(i,p)*1.3,-2.25,-.34,meritV+.92*field+wipe2,meritV+full];
+   const m37Gain=id==='M37'?(canAdd(i,p)||captures<=2?Math.max(.85,valueAdd(i,p,1)):0):0;
+   const outcomes=id==='M37'
+    ?[cur.a.length?-1.45:-.75,cur.a.length?-.95:-.45,-.12,meritV+.92*field+wipe2+m37Gain,meritV+full+m37Gain]
+    :[-2.4-power(i,p)*1.3,-2.25,-.34,meritV+.92*field+wipe2,meritV+full];
    // d10 是 0..9，逐一算出各种比值的结果，不接触实际掷骰。
    // 警戒 2 时本回合若无战功，就会立即和平。领先方应以静制动守住停战，落后方则须全力破局。
    const quiet=S.merit.R===0&&S.merit.B===0;
@@ -334,7 +339,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
      if(id==='L32'&&(i===8?taken:who(8)===R))sc+=shock;
      if(id==='L10'&&taken){sc+=4.9;if(before>=18)ends++}
     }
-    if(id==='M15'&&res>0||id==='E20'&&res===2){sc+=2.45;if(before>=19)ends++}
+    if((id==='M15'||id==='M37')&&res>0||id==='E20'&&res===2){sc+=2.45;if(before>=19)ends++}
     if(id==='L33'&&res>0){sc+=4.9;if(before>=18)ends++}
     if(id==='L17'&&res<=0){sc-=2.45;if(before<=-19)ends--}
     value+=sc/100
@@ -352,7 +357,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
    case 'E06':return who(26)===B&&who(37)===B?1:0;
    case 'E08':return who(27)===B?1:0;
    case 'E13':return !head&&p===R?1:0;
-   case 'E19':case 'E31':case 'E32':case 'M23':case 'L11':case 'L28':return 1;
+   case 'E19':case 'E31':case 'E32':case 'M23':case 'M31':case 'L28':return 1;
    case 'E22':return af('E27')?1:0;
    case 'E29':return a===B&&ownAt(W,north).length?1:0;
    case 'M14':return S.merit.B?1:0;
@@ -909,13 +914,13 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
    case 'M23':v=5.4;break;
    case 'M24':v=5.6;break;
    case 'M27':v=3.95;break;
-   case 'M31':v=af('E10')&&a===R?3.1:1;break;
+   case 'M31':v=3.4+(af('E10')&&a===R?1.8:0)+(af('E27')&&a===B?1.2:0);break;
    case 'M32':v=S.merit[a]>S.merit[b]?(S.merit[a]>1?6.3:2.1):0;break;
    case 'M33':v=arLeft?4.75:2;break;
    case 'M34':v=S.diplomat===a?4.8:4.1;break;
    case 'M35':v=power(34,b)-power(34,a);break;
    case 'M36':v=has(40,p)||controlled(p,[19,31,37]).length?3.35:0;break;
-   case 'M37':v=ownAt(W).length?1.75:0;break;
+   case 'M37':v=ownAt(W).some(i=>near[i].some(j=>has(j,Y)))?3.1:ownAt(W).length?1.2:0;break;
    case 'L35':v=lead>5||lead===5&&S.diplomat===p?2200:-2200;break;
    case 'L36':v=safeLead?4.1:1.2;break;
    case 'L37':v=controlled(p,dip).length*3.65||1.6;break;
@@ -1156,7 +1161,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
  }
  function plan(){
   const head=t.type==='headline',a=legalHand(t);
-  let left=S.ar===9?1:maxAR()-Math.max(0,S.ar)+1;
+  let left=head?maxAR():guaranteedPlaysLeft(p);
   let urgent=due.length>=left&&a.some(k=>due.includes(k));
   // M33 可能交换到计分牌。L28 不补抽，封锁放置影响力不应承担留牌风险。
   const cardRisk=id=>id==='M33';
@@ -1187,7 +1192,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
      else if(v<500&&forced&&(mode!=='mobil'||c===Y))v+=event*(easy?.45:hard?.96:.82);
      if(mode==='mobil'&&forced&&c===q)v+=Math.min(6.4,Math.max(.32,-event*(.35+.26*horizon)));
      if(redHard&&forced&&c===q&&v<500&&mode==='mobil')v+=Math.min(1.5,Math.max(0,-event*.2));
-     if(hard&&!head&&due.length>0&&forced&&id===(p===R?'M19':'M29')&&mode!=='mobil')v-=left<=due.length+2?1800:24;
+     if(!head&&due.length>0&&forced&&id===(p===R?'M19':'M29')&&mode!=='mobil')v-=left<=due.length+2?1800:35;
      if(horizon&&mode==='mobil'&&mobLeft===1&&mobToxic.length&&c!==q&&v<500)v-=2.35*horizon;
      if(id==='C00'&&v<500){
       v-=S.turn===7?3.7:S.turn===6?1.04+.95*horizon:1.04;
@@ -1215,6 +1220,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
      }
     }
     if(scoring(id)&&urgent&&v<1500)v=1600+Math.max(-100,v);
+    if(head&&id===(p===R?'M19':'M29'))v-=2200;
     if(hard&&forced&&event<0&&mode!=='mobil'&&v<500&&S.turn<7)v-=.24;
     if(head&&c===p)v+=.22*n;
     if(head&&hard&&privilege(p,4)&&S.heads[q]){
@@ -1544,6 +1550,16 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
   },-20);
   return k.safe?Math.max(0,ev):ev
  }
+ function m37BattleEstimate(origin,addW,bat){
+  const targets=(bat?.sites||near[origin].filter(j=>has(j,Y))).filter(j=>has(j,Y));
+  if(!targets.length)return 0;
+  const saved=S.board[origin];
+  try{
+   S.board[origin]=reinforceAt(origin,W,addW);
+   const u=bat||battle(p,targets,1,'M37',{origin,vs:[Y],mod:2,local:true,ignore:true});
+   return Math.max(0,missionValue(u))
+  }finally{S.board[origin]=saved}
+ }
  function menuValue(o){
   const j=o.steps[0],k=o.steps[1],i=o.site||j?.i;
   if(!j)return 0;
@@ -1571,7 +1587,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
    return v
   }
   switch(j.op){
-   case 'put':return valueAdd(i,j.c,j.n,j.newDie)+(k?.op==='infiltrate'?infiltrateEstimate(i,j.n||1,k):0);
+   case 'put':return valueAdd(i,j.c,j.n,j.newDie)+(k?.op==='infiltrate'?infiltrateEstimate(i,j.n||1,k):0)+(k?.type==='battle'&&k.id==='M37'?m37BattleEstimate(i,j.n||2,k):0);
    case 'pull':return harm(i,dieAt(i,j.uid),6);
    case 'reduce':{
     let v=harm(i,dieAt(i,j.uid));
@@ -1580,6 +1596,10 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
    }
    case 'force':return 1+eventValue(j.id)*-1;
    case 'discard':case 'exchange':case 'break':{
+    if(k?.op==='draw'&&S.ar>0&&S.ar<maxAR()){
+     const playsAfter=maxAR()-S.ar+(S.round.extra[p]?1:0);
+     if(due.length>=playsAfter)return -2200
+    }
     const c=CARDS[j.id],hostile=c.col===q||c.col===Y;
     if(j.p===q&&j.op==='discard')return c.ops+(c.col===q?3:-1)-eventValue(j.id)*.45;
     if(k?.op==='moveChoice')return c.ops-.7*eventValue(j.id);
@@ -1592,7 +1612,12 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
    case 'random':return j.p===q?2:-1.72;
    case 'bomb':return j.p===q?5:-5;
    case 'warlord':return weight(i)+power(i,W);
-   case 'revolt':return near[i].filter(l=>has(l,Y)).length+power(i,W)*.58+(p===R&&has(i,R)?2:0);
+   case 'revolt':{
+    const hasY=near[i].some(j=>has(j,Y));
+    const rise=hasY||has(i,W)?valueAdd(i,W,2)+(hasY?m37BattleEstimate(i,2):0):-20;
+    const cp=p===R&&has(i,R)&&has(i,W)?missionValue(coup(p,[i],2,{target:W,safe:true,ignore:true})):-20;
+    return Math.max(rise,cp)
+   }
    case 'railMove':return power(i,p)+railReach(i,p).length*.32;
    case 'relocate':return j.sites.length?1:-1;
    case 'cut':return sum(j.edges[0].split('-').map(Number).map(l=>power(l,q)-power(l,p)));
@@ -1818,6 +1843,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
   addStay('M17',B,era()<=1?3.2:1.1);
   addStay('M25',R,era()===1?Math.min(2.6,(4-S.turn+arLeft/maxAR())*.95):0);
   addStay('M27',R,Math.min(2.8,span*.52));
+  addStay('M31',S.vp<0?B:R,era()<=1?.55:0);
   addStay('L11',B,has(30,B)?1.45*structScale:.20);
   addStay('L15',B,Math.min(2.6,span*.95));
   addStay('L18',B,control(41)===B?1.35*structScale:.20);
@@ -1964,6 +1990,11 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
     if(!S.winner){
      const curDefs=dice(i).filter(d=>f.def.some(fd=>fd.uid===d.uid));
      const curAttLocal=of(i,f.own);
+     const hitAtt=n=>{
+      let r2=n;
+      const pairs=f.att.slice().sort((a,b)=>(a[1].c===actor?1:0)-(b[1].c===actor?1:0)||(a[0]===i?1:0)-(b[0]===i?1:0));
+      for(const [sj,fd] of pairs){if(r2<=0)break;const d=dieAt(sj,fd.uid);if(!d)continue;const c2=Math.min(d.n,r2);lose(sj,d,c2);r2-=c2}
+     };
      if(res===2){for(const d of curDefs)d.c=f.own}
      else if(res===1){
       let rem=dmgA;curDefs.sort((a,b)=>a.n-b.n);
@@ -1971,24 +2002,18 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
      }else if(res===0){
       const n=major?2:1;
       let r1=n;for(const d of curDefs){if(r1<=0)break;const c1=Math.min(d.n,r1);lose(i,d,c1);r1-=c1}
-      let r2=n;
-      const attSites=unique(f.att.map(([j])=>j)).sort((a,b)=>(a===i?1:0)-(b===i?1:0));
-      for(const sj of attSites)for(const d of of(sj,f.own)){if(r2<=0)break;const c2=Math.min(d.n,r2);lose(sj,d,c2);r2-=c2}
+      hitAtt(n)
      }else if(res===-1){
-      let r2=dmgD;
-      const attSites=unique(f.att.map(([j])=>j)).sort((a,b)=>(a===i?1:0)-(b===i?1:0));
-      for(const sj of attSites)for(const d of of(sj,f.own)){if(r2<=0)break;const c2=Math.min(d.n,r2);lose(sj,d,c2);r2-=c2}
+      hitAtt(dmgD)
      }else if(res===-2){
       if(curAttLocal.length&&id!=='M37'){
        for(const d of curAttLocal){if(sides.includes(vs))d.c=vs;else lose(i,d,6)}
-      }else{
-       let r2=dmgD;
-       for(const sj of unique(f.att.map(([j])=>j)))for(const d of of(sj,f.own)){if(r2<=0)break;const c2=Math.min(d.n,r2);lose(sj,d,c2);r2-=c2}
-      }
+      }else hitAtt(dmgD)
      }
      if(res>0){
       merit(actor);
-      if(id==='E20'&&res===2||id==='M15')vp(actor,1);
+      if(id==='M37')addPoint(i,actor,false,1);
+      if(id==='E20'&&res===2||id==='M15'||id==='M37')vp(actor,1);
       if(id==='L33'||id==='L34')vp(actor,2)
      }
      if(res<0&&sides.includes(vs))merit(vs);
@@ -2551,7 +2576,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
   const head=t.type==='headline',a=legalHand(t);
   const live=S;
   const baseEq=masterEval(p);
-  const left=S.ar===9?1:maxAR()-Math.max(0,S.ar)+1;
+  const left=head?maxAR():guaranteedPlaysLeft(p);
   const urgent=!head&&due.length>=left&&a.some(k=>due.includes(k));
   const mobLeft=(privilege(p,2)?2:1)-(S.round.tries?.[p]||0);
   const poolInfo=masterUnseenPool(p);
@@ -2639,6 +2664,7 @@ function decide(t=now(),level=S.ai?.level??1,forecast=false,audit=null){
       }
       if(id==='C00')v-=(S.turn===7?1.85:S.turn===6?.85:.55)
      }else{
+      if(id===(p===R?'M19':'M29'))v-=2200;
       if(!scoring(id))v+=(p===R?n*.14:n*.04)+(c===p&&n===0?.80:0)+(p===R&&n>=4?.22:0);
       if(p===R&&S.turn<=2&&poolInfo.unseen.has('E13')&&!(privilege(R,4)&&S.heads[B])){
        const e13P=masterHoldProb(['E13'],poolInfo);

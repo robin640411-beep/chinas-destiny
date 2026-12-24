@@ -19,10 +19,19 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 from sc_convert import find_residual_trad, to_sc
 
 ROOT = Path(__file__).resolve().parents[1]
-ART_DIR = ROOT / '全套120張正式卡牌_300DPI' / '歷史原圖庫'
+WORK = ROOT.parent
+_ART_CANDS = [
+    ROOT / '全套120張正式卡牌_300DPI' / '歷史原圖庫',
+    WORK / '01_中國之命運_實體與發行' / '02_正式卡牌_128張_300DPI' / '歷史原圖庫',
+]
+ART_DIR = next((p for p in _ART_CANDS if p.exists()), _ART_CANDS[0])
 MAP_JPG = ROOT / 'destiny' / 'dist' / 'assets' / 'map.jpg'
 CARDS_JS = ROOT / 'destiny' / 'dist' / 'cards.js'
-DESIGN_MD = ROOT / '中國之命運_卡牌設計總表.md'
+_MD_CANDS = [
+    ROOT / '中國之命運_卡牌設計總表.md',
+    WORK / '01_中國之命運_實體與發行' / '05_設計文件與原始素材' / '設計規劃' / '中國之命運_卡牌設計總表.md',
+]
+DESIGN_MD = next((p for p in _MD_CANDS if p.exists()), _MD_CANDS[0])
 OUT_DIR = ROOT / 'destiny' / 'dist' / 'sc' / 'assets' / 'cards'
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -93,10 +102,22 @@ CARD_OVERRIDES: dict[str, tuple[str, str]] = {
         '在【美国外交格】增加 1 点蓝骰，并于最多 2 个带 [美] 标记且非红方控制的地点各增加 1 点蓝骰。\n'
         '若蓝方同时控制【美国外交格】与 南京，获得 +1 VP。'
     ),
+    'M31': (
+        '抗日民族统一战线*',
+        '__RED__取消“五次围剿”与“塘沽协定”；\n__RED__此事件被“皖南事变”取消，或后期移出。\n'
+        '发动方于已有己骰地点分配 +2 点并获 +1 VP；\n对手于已有己骰地点 +1 点。\n'
+        '持续效果：任一方每回合首次对对手（红／蓝骰）\n发动会战、政变或 E05／E12 事件时，先扣 1 VP。'
+    ),
+    'M37': (
+        '地方实力派抗战起义',
+        '选 1 个有白骰或邻近日军且有空槽之地点择一：\n'
+        '① 该处白骰 +2 点，并指挥其对相邻黄骰发动免费会战（掷骰 +2，可带 1 格相邻己军协攻）；获胜得 +1 战功、+1 VP 并于会战格放 1 点己方影响力（3:1 黄转白）。\n'
+        '② 红方限定：若该格已有红白同格，立即对白骰免费发动 2 OP 安全政变（失败免撤骰）。'
+    ),
     'L11': (
         '古宁头与登步岛大捷*',
-        '在 台湾 或 杭州／浙东 增加 2 点蓝骰。\n'
-        '持续效果：任何对 台湾 发动的跨海【联合会战】攻方掷骰 −3；红方对 台湾【政变】掷骰 −2。'
+        '于上海、杭州／浙东、台湾自由分配 3 点蓝骰，\n并可于其中 1 处增援地点执行 1 次拆骰。\n'
+        '持续效果：任何对台湾发动的跨海【联合会战】\n攻方掷骰 −3；红方对台湾【政变】掷骰 −2。'
     ),
     'L32': (
         '辽沈战役·关门打狗*',

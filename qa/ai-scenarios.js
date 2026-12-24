@@ -86,7 +86,10 @@ setTurn(B,['M17','M19']);S.q=[T('headline',B),msg(R,'complete','')];S.heads={R:'
 setTurn(R,['M17','M19'],3);S.q=[playEvent(B,'M19'),turn(R),msg(R,'complete','')];run();assert.equal(now().type,'menu');checkStep(2);assert.equal(now().type,'message');
 setTurn(R,['E31']);S.q=[coup(R,[40],4),msg(R,'complete','')];addPoint(40,B,true);checkStep(2);checkStep(2);assert.equal(now().type,'message');
 for(let p of sides){
- let pick=setTurn(p,['E31','E32','E27','E01'],1,6);
+ setTurn(p,['E31','E32','E27','E01'],1,6);
+ assert.deepEqual(legalHand(now()),['E01']);
+ assert.equal(decide(now(),2).id,'E01');
+ let pick=setTurn(p,['E31','E32','E27','E01'],1,5);
  S.vp=p===R?19:-19;
  checkStep(2);while(!S.winner&&now().label!=='complete')checkStep(2);assert.equal(S.winner,p);
  setTurn(p,[]);S.diplomat=p;S.ready=true;

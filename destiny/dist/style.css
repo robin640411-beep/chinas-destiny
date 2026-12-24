@@ -145,8 +145,9 @@ footer{padding:5.5% 7% 4%;border-top:1px solid var(--line);background:#0b141a56}
 .tile .picture{flex:1;background-position:78% 10%;background-size:auto 280%;min-height:0;background-repeat:no-repeat;background-color:#83755b}
 .tile b{height:36%;flex:none;display:flex;align-items:center;justify-content:center;text-wrap:balance;font:900 clamp(13px,1.04vw,18px)/1.16 var(--song);color:#2a2218;letter-spacing:.02em;padding:2px .3em;box-shadow:inset 0 3px var(--tone);background:linear-gradient(#fbf1d5,#e1cc9f)}
 .tile .ribbon{position:absolute;top:0px;left:6px;min-width:1.3em;height:1.8em;padding-top:.14em;font:bold clamp(18px,1.43vw,27px) Georgia;background:linear-gradient(90deg,#ffffff16,transparent),var(--tone);border:1px solid #edce8b;border-top:0;clip-path:polygon(0 0,100% 0,100% 100%,50% 79%,0 100%);text-shadow:1px 1px 3px #0008;color:#fff7d7}
-.tile.locked{filter:saturate(.55) brightness(.85)}
-.tile:hover{box-shadow:0 0 0 2px #ffdb88,0 5px 14px #03070b;transform:translateY(-5px);filter:none}
+.tile.locked{filter:saturate(.38) brightness(.72);opacity:.78}
+.tile:not(.locked):hover{box-shadow:0 0 0 2px #ffdb88,0 5px 14px #03070b;transform:translateY(-5px);filter:none}
+.tile.locked:hover{box-shadow:0 0 0 1px #b89a64aa}
 .tile.dip b{background:#203c4c;color:#f9d693;box-shadow:inset 0 2px #e4b65d}
 .tile.dip .ribbon{background:linear-gradient(90deg,#ac3b30 50%,#194979 50%);min-width:1.65em}
 .tile.dip{border-color:#f9cf81}

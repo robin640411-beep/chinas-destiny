@@ -86,13 +86,13 @@ function effects(id,p,source,head){
  case 'M27':return [put(p,19,R,2),handMenu(p,'是否更換手牌？',S.hand[p].filter(k=>!scoring(k)),k=>[op('discard',{id:k}),op('draw')],[opt('保留')])];
  case 'M28':return [spread([24,22,28],3,R,{after:[op('ifSplit',{sites:'used',i:24})]}),war(E.filter(i=>!star(i)),2,{vs:[B,Y],optional:true})];
  case 'M30':return [at(ownAt(R,rural),[put(p,'@',R,2),split(R,['@'],1,{min:3}),attr(p,'trench','@')])];
- case 'M31':cancel('E10','E27');return sides.map(k=>gain(k,k,ownAt(k),1));
+ case 'M31':cancel('E10','E27');return [gain(p,p,ownAt(p),2),gain(q,q,ownAt(q),1),points(p,1)];
  case 'M32':return S.merit[p]>S.merit[q]?[points(p,S.merit[p]>=2?3:1)]:[];
  case 'M33':{let best=Math.max(...S.hand[q].map(k=>CARDS[k].ops));return [handMenu(q,'交出點數最高的手牌',S.hand[q].filter(k=>CARDS[k].ops===best&&best>=0),k=>[op('exchange',{id:k})])]}
  case 'M34':{let mine=S.diplomat===p;S.ready=mine;S.diplomat=p;note(faction(p)+(mine?'持有外交牌，翻至正面。':'取得外交牌，背面朝上。'));return mine?[points(p,2)]:[]}
  case 'M35':return [...losses(p,[34],R,2),...losses(p,[34],B,2),...losses(p,[34],W,2),...losses(p,[34],Y,2)];
  case 'M36':return has(40,p)||controlled(p,[19,31,37]).length?[put(p,40,p,1),take([...N,...C],2,Y),op('merit',{n:1})]:[];
- case 'M37':return [at(ownAt(W),[op('revolt',{i:'@'})])];
+ case 'M37':return [at(land.filter(i=>has(i,W)||canAdd(i,W)&&pool(W)>0&&near[i].some(j=>has(j,Y))),[op('revolt',{i:'@'})])];
  case 'M38':return [major([opt('中斷一段鐵路',[menu(p,'選擇路段',tracks.filter(e=>!cut(e)).map(e=>opt(e.split('-').map(Number).map(name).join(' — '),[op('cut',{edges:[e]})])))]),opt('戰地休整',[at(ownAt(p).filter(i=>!foe(i,p)),[put(p,'@',p,1),merge(p,['@'],p,1,{optional:true})])])])];
  case 'L05':{
   let peek=intel();return [peek,handMenu(B,'指定下輪僅能使用點數的牌',peek.cards.filter(k=>CARDS[k].col===R),k=>[op('force',{id:k})],[opt('不指定')]),take(ownAt(B),1,R)]
@@ -101,7 +101,7 @@ function effects(id,p,source,head){
  case 'L07':return count(40,R)>=2?[put(p,8,B,2)]:[put(p,6,B,2,true),put(p,4,B,2,true)];
  case 'L08':return [put(p,41,B,1),each(projection[41].filter(i=>control(i)!==R),2),bonus(p,[41,26])];
  case 'L10':return ownAt(B,[31,18]).length?[add(ownAt(B,[31,18]),2),war([19],2,{mod:2,local:true})]:[];
- case 'L11':return [add([30,29],2)];
+ case 'L11':return [spread([27,29,30],3,B,{after:[split(B,'used')]})];
  case 'L12':r.extra[B]=true;note(faction(B)+'取得本回合額外行動輪。');return [each([13,14,21,26,27].filter(i=>control(i)!==R),3)];
  case 'L13':return [spread([8,6,5],3,p,{after:[split(p,'used')]}),major([opt('東北會戰',[war(NE,3)]),opt('東北政變',[mission(NE,1)]),opt('結束事件')])];
  case 'L14':return [alarm(-1,2),block(true)];
@@ -192,7 +192,10 @@ function cardStep(t){
  case 'replay':removeCard(S.discard,id);next(playEvent(p,id));break;
  case 'revolt':{
   let a=near[i].filter(j=>has(j,Y));
-  next(menu(p,'軍閥起義',[opt('白骰增加影響力並會戰',[put(p,i,W,2),battle(p,a,0,'M37',{origin:i,vs:[Y],ignore:true})]),...(p===R&&has(i,R)?[opt('發動政變',[coup(p,[i],1,{target:W,ignore:true})])]:[])]));break
+  next(menu(p,'軍閥起義',[
+   ...(a.length||has(i,W)?[opt('白骰起義會戰',[put(p,i,W,2),battle(p,a,1,'M37',{origin:i,vs:[Y],mod:2,local:true,ignore:true})])]:[]),
+   ...(p===R&&has(i,R)&&has(i,W)?[opt('安全政變（2 OP）',[coup(p,[i],2,{target:W,safe:true,ignore:true})])]:[])
+  ]));break
  }
  case 'railMove':{
   let a=railReach(i,p);next(menu(p,'鐵路機動',[opt('沿線調動最多 3 點',[step('relocate',p,{i,sites:a,n:3,used:[]})]),opt('鐵路沿線會戰',[battle(p,land.filter(j=>rail(j)&&railReach(j,p).includes(i)),2,'L43',{origin:i,ignore:true})])]));break

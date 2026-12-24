@@ -263,8 +263,8 @@ function targets(t,i){
 const air=(t,i)=>t.p===B&&af('M16')&&!S.round.air&&has(i,Y);
 const riverAttack=(t,i,a)=>af('L15')&&t.p===R&&[26,27,28,29,37,38,39].includes(i)&&([24,25,35,36].some(j=>a.includes(j))||a.some(j=>river.includes(edge(i,j))));
 function baseSupport(t,i){
- if(t.id==='M37')return [];
  const p=t.p,train=t.local?[]:railReach(i,p);
+ if(t.id==='M37')return near[i].filter(j=>j!==i&&has(j,p)&&!foe(j,p));
  return unique([...near[i],...train,...(air(t,i)?projection[41]:[])]).filter(j=>j!==i&&has(j,p)&&!foe(j,p))
 }
 function supportOK(t,i,a){
@@ -293,6 +293,7 @@ function forceData(t,details=false){
  let defenders=vs===W||(t.ignore&&peace(i))?[]:near[i].filter(j=>has(j,vs)&&!foe(j,vs));
  let guard=vs===B&&!(S.round.noWhite&&i===31)?'BW':vs;
  let att=offense.flatMap(j=>of(j,own).map(d=>[j,d]));
+ if(id==='M37')for(const j of a)att.push(...of(j,p).map(d=>[j,d]));
  if(t.white)att.push(...of(t.white,W).map(d=>[t.white,d]));
  const def=dice(i).filter(d=>match(d,guard));
  let A=sum(att.map(([j,d])=>d.n)),D=sum(def.map(d=>d.n))+sum(defenders.map(j=>power(j,vs)));
@@ -326,7 +327,7 @@ function battleRecord(t,f,x,y,A,D,res,major){
  const reinforcements=bases.flatMap(j=>{
   const list=f.att.filter(([k])=>k===j).map(([,d])=>d);
   const main=list.filter(d=>d.c===f.own),extra=list.filter(d=>d.c!==f.own);
-  return [main.length&&line(j,route(j),main),extra.length&&line(j,'军阀联防',extra)].filter(Boolean)
+  return [main.length&&line(j,route(j),main),extra.length&&line(j,id==='M37'?'协同起义':'军阀联防',extra)].filter(Boolean)
  });
  const attack={side:f.own,base:f.A,roll:x,total:A,mod:f.mod,local:stack(f.att.filter(([j])=>j===i).map(([,d])=>d)),support:reinforcements};
  const defense={side:vs,base:f.D,roll:y,total:D,mod:0,local:stack(f.def),support:f.defenders.map(j=>line(j,'相邻协防',of(j,vs)))};
@@ -363,12 +364,13 @@ function fight(t,x=roll(),y=roll(),rerolled=false){
   if(has(i,f.own)&&id!=='M37'){text+=' 同格攻军被收编或移除。';for(const d of of(i,f.own))jobs.push(step(sides.includes(vs)?'convert':'pull',other(p),{i,uid:d.uid,c:vs}))}
   else loss(true,Math.max(2,D-2*A))
  }
+ if(res>0&&id==='M37'){text+=' 起义获胜，'+faction(p)+'获 +1 VP 并于'+name(i)+'放置 1 点影响力。';jobs.push(put(p,i,p,1))}
  if(!res)text+=' 双方均无战功。';
  if(res<0&&!sides.includes(vs))text+=' 中立守军不计战功。';
  record.effect=text.trim();track('fight',t,record,res,f);
  note(brief+units+calc+text,'battle',{p,battle:record});
  text=calc+record.tier+'。'+text;
- if(res>0){merit(p);if(id==='E20'&&res===2||id==='M15')vp(p,1);if(id==='L33'||id==='L34')vp(p,2)}
+ if(res>0){merit(p);if(id==='E20'&&res===2||id==='M15'||id==='M37')vp(p,1);if(id==='L33'||id==='L34')vp(p,2)}
  if(res<0)merit(vs);
  if(id==='L17'&&res<=0)vp(B,-1);
  if(raises&&!S.winner){
@@ -435,7 +437,7 @@ function options(t=now()){
   if(f.A>0&&(t.id==='M37'||f.att.some(([j,d])=>d.c===p)))a.push(opt('掷骰会战',[step('fight',p,{t})]));
   for(const j of baseSupport(t,i)){
    let active=t.a.includes(j);
-   if(t.origin===j||t.allNear&&near[i].includes(j))continue;
+   if(t.id!=='M37'&&t.origin===j||t.allNear&&near[i].includes(j))continue;
    let change=active?t.a.filter(k=>j!==k):[...t.a,j];
    if(active||supportOK(t,i,change))a.push(opt((active?'撤回 ':'支援 ')+name(j)+' ＋'+power(j,p),[{...t,a:change}],j))
   }

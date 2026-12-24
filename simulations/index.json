@@ -1,7 +1,303 @@
 {
-  "updatedAt": "2026-12-17T02:02:21.268Z",
-  "count": 1,
+  "updatedAt": "2026-12-24T10:16:46.456Z",
+  "count": 6,
   "runs": [
+    {
+      "file": "2026-12-24_R3vB3_100g_m37-m31-l11-v2.json",
+      "generatedAt": "2026-12-24T07:54:44.658Z",
+      "taipeiTime": "2026-12-24 15:54:37 (UTC+8)",
+      "label": "m37-m31-l11-v2",
+      "rules": "128・鐵路破修＋受降與後期 VP 修訂",
+      "ai": "大師對抗搜尋 v6.6（統一勝率估值＋手牌經濟＋進階 v5.5）",
+      "levels": [
+        "大師",
+        "大師"
+      ],
+      "ratings": [
+        3,
+        3
+      ],
+      "batch": "1665143521-1769646439-3148467549",
+      "count": 100,
+      "seedMode": "sequential:890001",
+      "fullLogsAll": false,
+      "elapsedMs": 117191,
+      "msPerGame": 1171.91,
+      "wins": {
+        "R": 47,
+        "B": 53
+      },
+      "winRatePct": {
+        "R": 47,
+        "B": 53
+      },
+      "reasons": {
+        "1949 年終局計分": 15,
+        "全面和平停戰": 33,
+        "天命國運達 20 VP": 40,
+        "華東全面控制": 11,
+        "劃江而治": 1
+      },
+      "turnDistribution": {
+        "1": 5,
+        "2": 9,
+        "3": 3,
+        "4": 4,
+        "5": 25,
+        "6": 8,
+        "7": 46
+      },
+      "avgEndTurn": 5.43,
+      "lateWarReachGames": 79,
+      "lateWarReachPct": 79,
+      "avgFinalAbsVP": 13.12,
+      "comebackGames": 76,
+      "comebackPct": 76,
+      "totals": {
+        "battles": 1335,
+        "coups": 1431,
+        "coupSuccess": 953,
+        "coupSuccessPct": 66.6,
+        "starCoups": 1205,
+        "coupVPGifted": 103,
+        "layoutEdits": 907
+      }
+    },
+    {
+      "file": "2026-12-20_R2vB2_100g_truce-coup-rail-v5-5.json",
+      "generatedAt": "2026-12-20T14:29:40.346Z",
+      "taipeiTime": "2026-12-20 22:29:40 (UTC+8)",
+      "label": "truce-coup-rail-v5-5",
+      "rules": "128・鐵路破修＋受降與後期 VP 修訂",
+      "ai": "浮動評分與牌序 v5.5（鐵路破修調校＋紅藍不對稱）",
+      "levels": [
+        "進階",
+        "進階"
+      ],
+      "ratings": [
+        2,
+        2
+      ],
+      "count": 100,
+      "seedMode": "sequential:20261220",
+      "elapsedMs": 152386,
+      "wins": {
+        "R": 51,
+        "B": 49
+      },
+      "winRatePct": {
+        "R": 51,
+        "B": 49
+      },
+      "reasons": {
+        "天命國運達 20 VP": 34,
+        "1949 年終局計分": 36,
+        "全面和平停戰": 26,
+        "華東全面控制": 4
+      },
+      "turnDistribution": {
+        "1": 3,
+        "2": 6,
+        "3": 3,
+        "4": 2,
+        "5": 20,
+        "6": 9,
+        "7": 57
+      },
+      "avgEndTurn": 5.85,
+      "lateWarReachGames": 86,
+      "avgFinalAbsVP": 13.15,
+      "totals": {
+        "battles": 1274,
+        "coups": 988,
+        "coupVPGifted": 20,
+        "layoutEdits": 1557,
+        "railBreaks": 372,
+        "railRepairs": 228
+      }
+    },
+    {
+      "file": "2026-12-19_R2vB2_100g_midwar-joint-front-v5-2.json",
+      "generatedAt": "2026-12-18T18:00:52.005Z",
+      "taipeiTime": "2026-12-19 02:00:52 (UTC+8)",
+      "label": "midwar-joint-front-v5.2",
+      "rules": "128・藍白同陣營＋中期禁互政變",
+      "ai": "浮動評分與牌序 v5.2",
+      "levels": [
+        "進階",
+        "進階"
+      ],
+      "ratings": [
+        2,
+        2
+      ],
+      "batch": "1694549135-3732706509-2607485859",
+      "count": 100,
+      "seedMode": "sequential:1",
+      "fullLogsAll": false,
+      "elapsedMs": 117294,
+      "msPerGame": 1172.94,
+      "wins": {
+        "R": 38,
+        "B": 62
+      },
+      "winRatePct": {
+        "R": 38,
+        "B": 62
+      },
+      "reasons": {
+        "全面和平停戰": 33,
+        "1949 年終局計分": 18,
+        "天命國運達 20 VP": 46,
+        "劃江而治": 2,
+        "華東全面控制": 1
+      },
+      "turnDistribution": {
+        "1": 2,
+        "2": 11,
+        "3": 6,
+        "4": 0,
+        "5": 19,
+        "6": 17,
+        "7": 45
+      },
+      "avgEndTurn": 5.54,
+      "lateWarReachGames": 81,
+      "lateWarReachPct": 81,
+      "avgFinalAbsVP": 13.66,
+      "comebackGames": 80,
+      "comebackPct": 80,
+      "totals": {
+        "battles": 1486,
+        "coups": 583,
+        "coupSuccess": 400,
+        "coupSuccessPct": 68.61,
+        "starCoups": 475,
+        "coupVPGifted": 183,
+        "layoutEdits": 1567
+      }
+    },
+    {
+      "file": "2026-12-19_R2vB2_100g_floating-order-v5.json",
+      "generatedAt": "2026-12-18T16:54:45.737Z",
+      "taipeiTime": "2026-12-19 00:54:45 (UTC+8)",
+      "label": "floating-order-v5",
+      "rules": "128・政變失敗對手＋1 VP",
+      "ai": "浮動評分與牌序 v5",
+      "levels": [
+        "進階",
+        "進階"
+      ],
+      "ratings": [
+        2,
+        2
+      ],
+      "batch": "1805076566-202415351-1654810648",
+      "count": 100,
+      "seedMode": "sequential:1",
+      "fullLogsAll": false,
+      "elapsedMs": 106962,
+      "msPerGame": 1069.62,
+      "wins": {
+        "R": 40,
+        "B": 60
+      },
+      "winRatePct": {
+        "R": 40,
+        "B": 60
+      },
+      "reasons": {
+        "全面和平停戰": 42,
+        "1949 年終局計分": 21,
+        "天命國運達 20 VP": 35,
+        "劃江而治": 2
+      },
+      "turnDistribution": {
+        "1": 3,
+        "2": 4,
+        "3": 11,
+        "4": 16,
+        "5": 19,
+        "6": 5,
+        "7": 42
+      },
+      "avgEndTurn": 5.27,
+      "lateWarReachGames": 66,
+      "lateWarReachPct": 66,
+      "avgFinalAbsVP": 11.81,
+      "comebackGames": 74,
+      "comebackPct": 74,
+      "totals": {
+        "battles": 1322,
+        "coups": 800,
+        "coupSuccess": 542,
+        "coupSuccessPct": 67.75,
+        "starCoups": 604,
+        "coupVPGifted": 258,
+        "layoutEdits": 1492
+      }
+    },
+    {
+      "file": "2026-12-19_R2vB2_100g_blue-white-ally-v5-1.json",
+      "generatedAt": "2026-12-18T17:50:52.448Z",
+      "taipeiTime": "2026-12-19 01:50:52 (UTC+8)",
+      "label": "blue-white-ally-v5.1",
+      "rules": "128・藍白同陣營＋政變失敗＋1 VP",
+      "ai": "浮動評分與牌序 v5.1",
+      "levels": [
+        "進階",
+        "進階"
+      ],
+      "ratings": [
+        2,
+        2
+      ],
+      "batch": "507140581-1059620098-3239328104",
+      "count": 100,
+      "seedMode": "sequential:1",
+      "fullLogsAll": false,
+      "elapsedMs": 105882,
+      "msPerGame": 1058.82,
+      "wins": {
+        "R": 39,
+        "B": 61
+      },
+      "winRatePct": {
+        "R": 39,
+        "B": 61
+      },
+      "reasons": {
+        "1949 年終局計分": 23,
+        "天命國運達 20 VP": 33,
+        "全面和平停戰": 39,
+        "華東全面控制": 4,
+        "劃江而治": 1
+      },
+      "turnDistribution": {
+        "1": 2,
+        "2": 11,
+        "3": 9,
+        "4": 9,
+        "5": 16,
+        "6": 13,
+        "7": 40
+      },
+      "avgEndTurn": 5.25,
+      "lateWarReachGames": 69,
+      "lateWarReachPct": 69,
+      "avgFinalAbsVP": 11.73,
+      "comebackGames": 81,
+      "comebackPct": 81,
+      "totals": {
+        "battles": 1268,
+        "coups": 718,
+        "coupSuccess": 502,
+        "coupSuccessPct": 69.92,
+        "starCoups": 571,
+        "coupVPGifted": 216,
+        "layoutEdits": 1561
+      }
+    },
     {
       "file": "2026-12-17_R2vB2_200g_baseline-coup1vp-v3.json",
       "generatedAt": "2026-12-17T02:02:21.196Z",

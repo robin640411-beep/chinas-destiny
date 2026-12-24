@@ -215,17 +215,30 @@ function canEvent(p,id){
 }
 function mustEvent(p,id){let c=CARDS[id].col;return c===other(p)||c===Y&&era()<2}
 function blockedByTrap(p){return af(p===R?'M19':'M29')}
+const dueScores=p=>S.hand[p].filter(k=>scoring(k)&&!S.round.seen.includes(k));
+function guaranteedPlaysLeft(p){
+ if(S.ar===9)return 1;
+ const ar=Math.max(1,S.ar),reg=Math.max(1,maxAR()-ar+1),q=other(p);
+ const qLeft=Math.max(0,maxAR()-ar+(p===R?1:0));
+ const safePriv8=privilege(p,8)&&(S.mob[q]<7||qLeft<=0||(S.round.tries?.[q]||0)>=1);
+ const hasExtra=(S.round.extra[p]||safePriv8)&&(S.hand[p].length>reg||S.diplomat===p&&S.ready&&S.hand[p].length===reg);
+ return reg+(hasExtra?1:0)
+}
+const mustPlayScoring=p=>dueScores(p).length>0&&dueScores(p).length>=guaranteedPlaysLeft(p);
 function legalHand(t){
  const p=t.p,a=S.hand[p];
  if(t.type==='headline')return a.filter(k=>k!=='E34'&&k!==S.force[p]&&!(era()===2&&CARDS[k].col===Y));
  if(t.type!=='turn')return [];
  if(S.round.stuck[p])return a.filter(scoring);
+ const due=dueScores(p);
+ if(due.length&&due.length>=guaranteedPlaysLeft(p))return due;
  if(a.includes(S.force[p]))return [S.force[p]];
  return [...a,...(S.diplomat===p&&S.ready&&S.ar!==9?['C00']:[])]
 }
 function play(p,id,mode,first=false){
  if(now()?.type==='headline'&&CARDS[id].col===Y&&era()===2)throw Error('日本已投降，黄牌只能使用点数');
  if(id==='C00'&&(now()?.type!=='turn'||current()!==p||!legalHand(now()).includes(id)||!legalModes(p,id).includes(mode)))throw Error('外交牌目前不可如此使用');
+ if(now()?.type==='turn'&&(current()!==p||!legalHand(now()).includes(id)))throw Error(mustPlayScoring(p)?'须先打出计分牌，此牌已锁定为留牌':'此牌目前不可打出');
  if(fieldCost[mode]&&(now()?.type!=='turn'||current()!==p||!legalHand(now()).includes(id)||!legalModes(p,id).includes(mode)))throw Error('不合法的战略布局');
  if(railCost[mode]&&(now()?.type!=='turn'||current()!==p||!legalHand(now()).includes(id)||!legalModes(p,id).includes(mode)))throw Error('不合法的铁路行动');
  const head=now().type==='headline',n=effective(p,id),pure=S.force[p]===id||S.round.stuck[p],force=mustEvent(p,id)&&!pure;
@@ -288,8 +301,7 @@ function expireScoreExemption(t){
  if(!S.round.seen.length)return;
  const p=t.p;
  if(t.type==='extra'&&blockedByTrap(p)&&S.hand[p].some(id=>!scoring(id)&&effective(p,id)>=2))return;
- const playable=legalHand(turn(p));
- S.round.seen=S.round.seen.filter(id=>!playable.includes(id))
+ S.round.seen=S.round.seen.filter(id=>!S.hand[p].includes(id))
 }
 function run(){
  for(let i=0;i<500&&!S.winner;i++){
