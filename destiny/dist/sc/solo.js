@@ -56,10 +56,23 @@ function getAIWorker(){
  finally{if(url)URL.revokeObjectURL(url)}
  return aiWorker
 }
+function savedSummary(){
+ const modeText=watching()?'AI 观战':S.ai?faction(other(S.ai.side))+'对战'+levels[S.ai.level]+' AI':'同机双人';
+ const scoreText=S.winner?faction(S.winner)+'获胜':S.vp?faction(leader())+'领先 '+Math.abs(S.vp)+' VP':'双方平手';
+ return '第 '+S.turn+' 回合 · '+phaseName()+' · '+scoreText+' · '+modeText
+}
 function openLobby(){
  cancelAI();aiStepping=false;close();
  lobbySide=S.ai&&!watching()?viewSide():R;lobbyLevel=watching()?1:S.ai?.level??1;
  $('#app').inert=true;lobby.hidden=false;
+ const pdfBase=typeof asset==='function'?'https://robin640411-beep.github.io/chinas-destiny/sc/pdf/':'pdf/';
+ const lobbyDocs='<div class="lobbyDocs" aria-label="规则与手册 PDF 下载">'+
+ '<span class="lobbyDocsTitle">'+icon('book')+'官方规则与手册下载（PDF）</span>'+
+ '<div class="lobbyDocsLinks">'+
+ '<a href="'+pdfBase+'中国之命运_正式规则书_战略布局版_简体中文.pdf" target="_blank" rel="noopener">正式规则书</a>'+
+ '<a href="'+pdfBase+'中国之命运_卡牌手册_128张历史考据与出处_简体中文.pdf" target="_blank" rel="noopener">128 张卡牌手册</a>'+
+ '<a href="'+pdfBase+'中国之命运_新手实战攻略手册2.0_100局大师实测_简体中文.pdf" target="_blank" rel="noopener">新手实战攻略 2.0</a>'+
+ '</div></div>';
  const factionButton=p=>'<button class="pickSide '+p+'" data-act="side:'+p+'" aria-pressed="false">'+
  '<span class="checked">'+icon('check')+'</span><span class="banner">'+badge(p)+'<span><strong>'+title[p]+'</strong><small>'+faction(p)+'　·　'+(p===R?'先手':'后手')+'</small></span></span></button>';
  lobby.innerHTML='<div class="lobbyFrame"></div><div class="lobbyBody">'+
@@ -67,8 +80,9 @@ function openLobby(){
  '<div class="lobbyLabel">选择你的阵营</div><div class="sideChoices" role="group" aria-label="选择你的阵营">'+sides.map(factionButton).join('')+'</div>'+
  '<div class="levelBar"><b>AI 难度</b><div class="levelChoices" role="group" aria-label="AI 难度">'+levels.map((v,i)=>'<button data-act="level:'+i+'" aria-pressed="false">'+v+'</button>').join('')+'</div></div>'+
  '<p id="levelInfo" aria-live="polite"></p>'+'<div class="startModes">'+btn('begin:solo','开始 AI 对战','primary startSolo')+btn('watchSetup',icon('eye')+'AI 对 AI 观战','sub startWatch')+btn('sim',icon('speed')+'快速模拟','sub startSim')+'</div>'+
+ (live?'<div class="resumeWrap">'+btn('resume',icon('undo')+'<span class="resumeText"><strong>回到上次游戏进度</strong><small>'+savedSummary()+'</small></span>','returnGame resumeBtn')+'</div>':'')+
  '<div class="lobbyLinks">'+btn('demo',icon('book')+'实战教学','tuLink')+btn('teach','图文练习')+btn('guide',icon('target')+'实战攻略','tuLink')+btn('info',icon('log')+'对战信息','infoLink')+btn('begin:pair','同机双人')+btn('import','导入存档')+btn('rules','游戏规则')+btn('expansion','新增卡牌')+btn('changelog','更新说明')+'</div>'+
- (live?btn('resume',icon('undo')+' 返回本局','returnGame'):'')+'</div>';
+ lobbyDocs+'</div>';
  updateLobby();lobby.scrollTop=0
 }
 function updateLobby(){

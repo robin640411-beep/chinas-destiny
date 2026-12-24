@@ -105,6 +105,23 @@ def build_js_files():
                 "const path=s=>typeof asset==='function'?asset('assets/'+s):'assets/'+s+'?v='+(document.documentElement.dataset.v||'20261219');",
                 "const path=s=>typeof asset==='function'?asset('assets/'+s):((s.startsWith('rules/')||s.startsWith('cards/')||s==='aid.pdf'?'assets/':'../assets/')+s+'?v='+(document.documentElement.dataset.v||'20261220'));",
             )
+        elif p.name == 'solo.js':
+            out = out.replace(
+                "https://robin640411-beep.github.io/chinas-destiny/pdf/",
+                "https://robin640411-beep.github.io/chinas-destiny/sc/pdf/",
+            )
+            out = out.replace(
+                "中国之命运_正式规则书_战略布局版.pdf",
+                "中国之命运_正式规则书_战略布局版_简体中文.pdf",
+            )
+            out = out.replace(
+                "中国之命运_卡牌手册_128张历史考据与出处.pdf",
+                "中国之命运_卡牌手册_128张历史考据与出处_简体中文.pdf",
+            )
+            out = out.replace(
+                "中国之命运_新手实战攻略手册2.0_100局大师实测.pdf",
+                "中国之命运_新手实战攻略手册2.0_100局大师实测_简体中文.pdf",
+            )
         elif p.name == 'simulation.js':
             # Use separate localStorage namespace so TC and SC stats don't overwrite each other
             out = out.replace("'destiny.sim'", "'destiny.sc.sim'")

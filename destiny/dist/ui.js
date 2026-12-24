@@ -350,7 +350,7 @@ function act(action){
  case 'side':lobbySide=v;updateLobby();return;
  case 'level':lobbyLevel=i;updateLobby();return;
  case 'begin':selectMode(v);return;
- case 'resume':leaveLobby();return;
+ case 'resume':leaveLobby();if(!S.ai&&!quick&&!S.winner)hideFor(viewer);return;
  case 'pace':switchPace();return;
  case 'report':showReport();return;
  case 'retry':pausedAI=false;render();return;
@@ -456,4 +456,5 @@ atlas.addEventListener('pointerover',e=>{
 atlas.addEventListener('pointerout',e=>{over=-1;$('#tip').style.display='none'});
 new ResizeObserver(resize).observe(atlas);
 D.addEventListener('close',scheduleAI);
-if(restored){Match.resume();Archive.save();live=true;render();if(!S.ai&&!quick&&!S.winner)hideFor(viewer)}else openLobby();
+if(restored){Match.resume();Archive.save();live=true;render()}
+openLobby();
