@@ -9,6 +9,79 @@ const validAI=a=>!a||sides.includes(a.side)&&[0,1,2,3].includes(a.level)&&typeof
  &&validIntel(a.intel)&&validWatch(a.watch)&&(!a.watch||a.watch.rivals[a.side]===a.level);
 const difficulty=['判断较宽松，适合熟悉规则。','兼顾公开算牌、战场布局、受降转折与会战胜算。','具备跨回合长远布局：公开算牌、受降前瞻、潜伏拔钉、连环改星与留牌压制。','最高强度博弈搜索：统一净 VP 胜率估值、多点光束搜索、会战／政变精确期望值展开与 2 层敌方反击对抗前瞻（零作弊）。'];
 let botTimer,thinkTimer,lobbySide=R,lobbyLevel=1,live=false,pausedAI=false,aiFocus=0,aiJobId=0,aiStepping=false,aiWorker=null,aiWorkerDead=false,aiWorkerFallback=null;
+const sharedAssetsPrefix='../assets/';
+let imagesLoaded=false,imagesLoading=false;
+const preloadedImages=[];
+function collectGameImageUrls(){
+ const urls=[],seen=new Set();
+ const add=u=>{if(u&&!seen.has(u)){seen.add(u);urls.push(u)}};
+ const isBundled=typeof asset==='function';
+ const cssAsset=rel=>isBundled?asset(sharedAssetsPrefix+rel):sharedAssetsPrefix+rel;
+ for(const rel of ['map.jpg','pieces.webp','E07.webp','E16.webp','L30.webp','L32.webp',
+  'markers/field-star.webp','markers/field-removed.webp','markers/rail-broken.webp','markers/mob-red.webp','markers/mob-blue.webp']){
+  add(cssAsset(rel));
+ }
+ add(assetUrl(sharedAssetsPrefix+'map.jpg'));
+ add(assetUrl(sharedAssetsPrefix+'board.webp'));
+ add(assetUrl('assets/cards/00.webp'));
+ for(const id of Object.keys(CARDS)){
+  add(assetUrl('assets/cards/'+id+'.webp'));
+  if(!scoring(id))add(assetUrl(sharedAssetsPrefix+'art/'+id+'.webp'));
+ }
+ for(let i=1;i<=8;i++)add(assetUrl('assets/rules/p-'+i+'.jpg'));
+ return urls
+}
+function ensureAllImagesLoaded(onReady){
+ if(imagesLoaded){onReady();return}
+ if(imagesLoading)return;
+ imagesLoading=true;
+ close();
+ const urls=collectGameImageUrls(),total=urls.length;
+ let done=0,idx=0,failed=0;
+ const el=document.querySelector('#assetLoader');
+ if(el){
+  el.innerHTML='<div class="assetLoaderCard"><div class="assetLoaderMark">1927 · 1949</div><div class="assetLoaderTitle">正在加载游戏图案...</div><p class="assetLoaderSub">首次进入游戏先加载全部版图、标记、128 张卡牌与规则书图片，完成后自动开始。</p><div class="assetLoaderBar"><div class="assetLoaderFill" style="width:0%"></div></div><div class="assetLoaderStat">已加载 0 / '+total+' 张（0%）</div></div>';
+  el.hidden=false
+ }
+ const fill=el?.querySelector('.assetLoaderFill'),stat=el?.querySelector('.assetLoaderStat'),titleEl=el?.querySelector('.assetLoaderTitle');
+ const updateProgress=()=>{
+  const pct=total?Math.min(100,Math.round(done*100/total)):100;
+  if(fill)fill.style.width=pct+'%';
+  if(stat)stat.textContent='已加载 '+done+' / '+total+' 张（'+pct+'%）'
+ };
+ const finish=()=>{
+  imagesLoaded=true;imagesLoading=false;
+  if(fill)fill.style.width='100%';
+  if(titleEl)titleEl.textContent='全部图案加载完成';
+  if(stat)stat.textContent=failed?'已完成加载（'+(total-failed)+' / '+total+' 张），即将进入游戏...':'已加载 '+total+' / '+total+' 张（100%），即将进入游戏...';
+  setTimeout(()=>{if(el)el.hidden=true;onReady()},180)
+ };
+ if(!total){finish();return}
+ const loadOne=url=>new Promise(resolve=>{
+  const img=new Image();
+  img.decoding='async';
+  let settled=false;
+  const ok=()=>{if(settled)return;settled=true;clearTimeout(tm);preloadedImages.push(img);resolve(true)};
+  const fail=()=>{if(settled)return;settled=true;clearTimeout(tm);failed++;resolve(false)};
+  const tm=setTimeout(fail,8000);
+  img.onload=()=>{
+   if(typeof img.decode==='function')Promise.race([img.decode().catch(()=>{}),new Promise(r=>setTimeout(r,1200))]).then(ok);
+   else ok()
+  };
+  img.onerror=fail;
+  img.src=url
+ });
+ const worker=async()=>{
+  while(idx<total){
+   const u=urls[idx++];
+   await loadOne(u);
+   done++;
+   updateProgress()
+  }
+ };
+ const concurrency=Math.min(12,total);
+ Promise.all(Array.from({length:concurrency},worker)).then(finish)
+}
 const hourglassSVG='<svg class="hgSvg" viewBox="0 0 64 64" aria-hidden="true">'+
  '<defs><linearGradient id="hgGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f7dfa3"/><stop offset="55%" stop-color="#c99f55"/><stop offset="100%" stop-color="#8b6629"/></linearGradient>'+
  '<linearGradient id="hgSand" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffe5a3"/><stop offset="100%" stop-color="#d49b3a"/></linearGradient></defs>'+
@@ -93,16 +166,18 @@ function leaveLobby(){
  lobby.hidden=true;$('#app').inert=false;live=true;close();scheduleAI()
 }
 function beginGame(mode){
- const fast=S.ai?.fast??false;
- cancelAI();aiStepping=false;back=[];pausedAI=false;aiFocus=0;
- fresh();
- if(mode==='watch')initWatch(fast);
- else if(mode==='solo'){
-  S.ai={side:other(lobbySide),level:lobbyLevel,fast,report:[]};
-  note('你执'+faction(lobbySide)+'，'+levels[lobbyLevel]+' AI 执'+faction(S.ai.side)+'。')
- }
- viewer=viewSide();inspect=false;resetView(true);$('#curtain').hidden=true;
- leaveLobby();render();storeGame();ping()
+ ensureAllImagesLoaded(()=>{
+  const fast=S.ai?.fast??false;
+  cancelAI();aiStepping=false;back=[];pausedAI=false;aiFocus=0;
+  fresh();
+  if(mode==='watch')initWatch(fast);
+  else if(mode==='solo'){
+   S.ai={side:other(lobbySide),level:lobbyLevel,fast,report:[]};
+   note('你执'+faction(lobbySide)+'，'+levels[lobbyLevel]+' AI 执'+faction(S.ai.side)+'。')
+  }
+  viewer=viewSide();inspect=false;resetView(true);$('#curtain').hidden=true;
+  leaveLobby();render();storeGame();ping()
+ })
 }
 function selectMode(v){
  if(!live){beginGame(v);return}

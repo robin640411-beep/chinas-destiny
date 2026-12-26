@@ -107,6 +107,10 @@ def build_js_files():
             )
         elif p.name == 'solo.js':
             out = out.replace(
+                "const sharedAssetsPrefix='assets/';",
+                "const sharedAssetsPrefix='../assets/';",
+            )
+            out = out.replace(
                 "https://robin640411-beep.github.io/chinas-destiny/pdf/",
                 "https://robin640411-beep.github.io/chinas-destiny/sc/pdf/",
             )

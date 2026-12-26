@@ -350,7 +350,7 @@ function act(action){
  case 'side':lobbySide=v;updateLobby();return;
  case 'level':lobbyLevel=i;updateLobby();return;
  case 'begin':selectMode(v);return;
- case 'resume':leaveLobby();if(!S.ai&&!quick&&!S.winner)hideFor(viewer);return;
+ case 'resume':ensureAllImagesLoaded(()=>{leaveLobby();if(!S.ai&&!quick&&!S.winner)hideFor(viewer)});return;
  case 'pace':switchPace();return;
  case 'report':showReport();return;
  case 'retry':pausedAI=false;render();return;
@@ -394,7 +394,7 @@ function act(action){
  case 'sort':sorted=!sorted;hand();$('.rack').scrollLeft=0;return;
  case 'settings':settings();return;
  case 'status':status();return;
- case 'demo':TableGuide.start(v==='here');return;
+ case 'demo':ensureAllImagesLoaded(()=>TableGuide.start(v==='here'));return;
  case 'teach':Tutorial.open(v);return;
  case 'guide':StrategyGuide.open(v);return;
  case 'rules':rules();return;
@@ -437,7 +437,7 @@ document.addEventListener('change',async e=>{
   for(let a of [obj.hand.R,obj.hand.B,obj.deck,obj.active,obj.discard,obj.out])if(!Array.isArray(a)||!a.every(id=>Object.hasOwn(CARDS,id)))throw Error();
   S=obj;for(const i of all)if(!Array.isArray(dice(i))||dice(i).length>3||dice(i).some(d=>!Object.hasOwn(maxDice,d.c)||!range(1,6).includes(d.n)))throw Error();
   if(!validFields(S)||!validRails(S)||!validDiplomat(S))throw Error();validateStateStrings(S);if(!S.winner){if(S.match&&!Insights.valid(S.match))throw Error();Match.resume()}else delete S.match;viewer=viewSide();pausedAI=false;aiFocus=0;back=[];inspect=false;resetView(true);
-  render();leaveLobby();storeGame();if(!S.ai&&!quick&&!S.winner)hideFor(viewer)
+  ensureAllImagesLoaded(()=>{render();leaveLobby();storeGame();if(!S.ai&&!quick&&!S.winner)hideFor(viewer)})
  }catch{S=old;viewer=viewSide();if(live)render();popup('<h2>无法读取这份存档</h2><p>请选择游戏导出的 JSON 档。</p>'+btn('import','重新选择','primary wide'))}
 });
 
