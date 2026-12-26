@@ -410,6 +410,14 @@ th,td b,.warning{color:var(--gold)}
 .handoff .coin{width:29px;filter:drop-shadow(0 1px 1px #33200b75)}
 .watchNotes{line-height:1.68;font-size:15px;color:#dee0dd}
 .watchNotes div+div{margin-top:5px}
+.watchIntent{margin:10px 0 12px;padding:10px 12px;border-radius:6px;border:1px solid #d4b06b66;border-left:3px solid var(--gold);background:linear-gradient(155deg,#1d3145cc,#10202ee6);box-shadow:inset 0 1px 0 #ffe6ae1f}
+.watchIntentHead{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;letter-spacing:.1em;color:#f3d494;margin-bottom:6px}
+.watchIntentHead .ico{width:15px;height:15px;flex:none}
+.watchIntentItem{display:flex;align-items:flex-start;gap:8px;font-size:14px;line-height:1.58;color:#f1ebe0;word-break:break-word;overflow-wrap:anywhere}
+.watchIntentItem+.watchIntentItem{margin-top:7px;padding-top:7px;border-top:1px solid #d4b06b26}
+.intentTag{flex:none;font-size:12px;font-weight:700;letter-spacing:.04em;color:#271c0b;background:linear-gradient(180deg,#f5d895,#cf9e4c);border-radius:3px;padding:2px 7px;margin-top:2px;white-space:nowrap}
+.intentText{flex:1;min-width:0}
+dialog.journal .watchIntent{margin:0 0 12px;padding:11px 14px}
 .swing{color:var(--gold);font-size:15px;margin:8px 0}
 .watchDetails{margin-top:12px;font-size:14px;color:var(--gold);display:flex;align-items:center;gap:7px;padding:5px 0}
 .awaiting .rolls .ten{font-size:24px}
@@ -441,6 +449,10 @@ th,td b,.warning{color:var(--gold)}
  .handoff .coin{width:24px}
  #panel.awaiting{min-height:186px}
  .watchNotes{font-size:14px;line-height:1.45;margin-top:5px}
+ .watchIntent{margin:7px 0 8px;padding:8px 10px}
+ .watchIntentHead{font-size:12px;margin-bottom:4px}
+ .watchIntentItem{font-size:13px;line-height:1.48;gap:6px}
+ .intentTag{font-size:11px;padding:1px 6px}
  .watchDetails{margin-top:5px}.awaiting .rolls .ten{font-size:19px}.awaiting .rolls{margin:6px 0}
  .seat{padding:0;flex-direction:column!important;text-align:center!important;gap:4px}
  .seat .coin{width:32px}.seat strong{font-size:14px}.seat small{margin-top:3px;font-size:11px}

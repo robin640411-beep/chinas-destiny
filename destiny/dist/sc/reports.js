@@ -80,7 +80,8 @@ function showJournal(filter='all',recent=false,at=-1){
  const titleText=at>=0?'会战详情':recent?'AI 战报':'对局记录';
  const caption=recent?faction(S.ai.side)+' · '+levels[S.ai.level]+' AI　':'';
  const actions=full?btn('fold','全部展开','expandLog'):'';
- popup('<h2>'+titleText+'</h2>'+tabs+'<div class="journalCaption">'+caption+(full?'最新行动在前　·　共 '+selected.length+' 笔':'依结算顺序显示')+actions+'</div>'+
+ const intentBox=recent&&watching()&&typeof watchIntentHtml==='function'?watchIntentHtml(S.ai.watch):'';
+ popup('<h2>'+titleText+'</h2>'+tabs+'<div class="journalCaption">'+caption+(full?'最新行动在前　·　共 '+selected.length+' 笔':'依结算顺序显示')+actions+'</div>'+intentBox+
   ((full?selected.reverse():selected).map((g,i)=>reportGroup(g,!full||i<2)).join('')||'<p>尚无这类公开记录。</p>')+more,'wideModal journal')
 }
 function toggleJournal(){

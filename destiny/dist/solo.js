@@ -211,10 +211,11 @@ function scheduleAI(){
   try{
    if(S.match&&typeof rng==='number')S.match.rng=rng;
    const from=S.log.length;
+   const wSnap=watching()&&typeof watchSnapBefore==='function'?watchSnapBefore(t,d):null;
    aiFocus=d.kind==='choose'?options(t)[d.index]?.site||0:0;
    aiStepping=true;
    applyDecision(d);
-   if(watching())watchRecord(t,d);
+   if(watching())watchRecord(t,d,wSnap);
    // 紀錄只截取規則公開寫入的內容，私下選牌、檢視手牌不會傳到戰報。
    if(!Number.isInteger(S.ai.reportFrom)||!watching()&&(['turn','headline'].includes(t.type)||t.type==='setup'&&t.used.length===1||S.log.slice(S.ai.reportEnd,from).some(l=>l.start))){
     S.ai.reportFrom=from;S.ai.report=[]

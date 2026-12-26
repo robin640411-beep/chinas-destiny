@@ -80,7 +80,8 @@ function showJournal(filter='all',recent=false,at=-1){
  const titleText=at>=0?'會戰詳情':recent?'AI 戰報':'對局紀錄';
  const caption=recent?faction(S.ai.side)+' · '+levels[S.ai.level]+' AI　':'';
  const actions=full?btn('fold','全部展開','expandLog'):'';
- popup('<h2>'+titleText+'</h2>'+tabs+'<div class="journalCaption">'+caption+(full?'最新行動在前　·　共 '+selected.length+' 筆':'依結算順序顯示')+actions+'</div>'+
+ const intentBox=recent&&watching()&&typeof watchIntentHtml==='function'?watchIntentHtml(S.ai.watch):'';
+ popup('<h2>'+titleText+'</h2>'+tabs+'<div class="journalCaption">'+caption+(full?'最新行動在前　·　共 '+selected.length+' 筆':'依結算順序顯示')+actions+'</div>'+intentBox+
   ((full?selected.reverse():selected).map((g,i)=>reportGroup(g,!full||i<2)).join('')||'<p>尚無這類公開紀錄。</p>')+more,'wideModal journal')
 }
 function toggleJournal(){
